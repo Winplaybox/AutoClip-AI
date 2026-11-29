@@ -130,18 +130,21 @@ def safe(text):return str(text).replace('\\','/').replace('{','(').replace('}','
 def group_words(words,max_words=4,max_chars=24,gap=0.45):
     """2-4 word caption groups that follow the speech: break after punctuation or a pause, never mid-phrase padding."""
     groups=[];cur=[]
+    def fits(group):return len(' '.join(w['text'] for w in group))<=max_chars
+    def boundary(left,right):return left['text'].rstrip()[-1:] in '.?!,;:।…' or right['start']-left['end']>gap
     for i,w in enumerate(words):
+        if cur and not fits(cur+[w]):groups.append(cur);cur=[]
         cur.append(w)
         nxt=words[i+1] if i+1<len(words) else None
-        text=w['text'].rstrip()
-        chars=sum(len(x['text'])+1 for x in cur)
-        stop=nxt is None or len(cur)>=max_words or (len(cur)>=2 and (text[-1:] in '.?!,;:।…' or nxt['start']-w['end']>gap)) or (len(cur)>=2 and chars+len(nxt['text'])>max_chars)
+        stop=nxt is None or len(cur)>=max_words or (len(cur)>=2 and boundary(w,nxt))
         if stop:groups.append(cur);cur=[]
-    # a lone trailing word reads badly: merge it into the previous group when that stays <=4 words
-    if len(groups)>1 and len(groups[-1])==1 and len(groups[-2])<max_words and groups[-1][0]['start']-groups[-2][-1]['end']<gap:
-        lone=groups.pop();groups[-1]+=lone       # (groups[-2]+=groups.pop() stored into the wrong group after the pop)
-    if max_words>1 and len(groups)>1 and len(groups[-1])==1 and len(groups[-2])>=max_words:     # 4+1 -> 3+2
-        groups[-1].insert(0,groups[-2].pop())
+    if max_words>1 and len(groups)>1 and len(groups[-1])==1:
+        previous,last=groups[-2:]
+        if not boundary(previous[-1],last[0]):
+            if len(previous)<max_words and fits(previous+last):
+                previous.extend(groups.pop())
+            elif len(previous)>=max_words and fits([previous[-1]]+last):
+                last.insert(0,previous.pop())
     return groups
 
 def hook_lines(hook,width=17,max_lines=3):
@@ -168,7 +171,8 @@ def write(words,style,folder,name,hook='',position=1450,hook_y=300,width=1080,he
          '[Events]','Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text']
     if custom.get('caption_font'):ass[7]=ass[7].replace('Main,Arial,','Main,'+custom['caption_font']+',')
     font_size=custom.get('caption_size',STYLES.get(style,('','','',58,0))[3])
-    srt=[];groups=group_words(words,max_words=custom.get('caption_max_words',4),max_chars=int((width-100*width/1080)/(font_size*scale*0.62)))
+    max_chars=max(1,int((width-100*width/1080)/(font_size*scale*0.62)))
+    srt=[];groups=group_words(words,max_words=custom.get('caption_max_words',4),max_chars=max_chars)
     for i,group in enumerate(groups):
         if not group:continue
         begin=group[0]['start'];end=group[-1]['end']
@@ -181,6 +185,9 @@ def write(words,style,folder,name,hook='',position=1450,hook_y=300,width=1080,he
         size=round(custom.get('caption_size',size)*scale)
         cs=(lambda v:v.lower()) if style=='clean' else (lambda v:v.upper())
         pos=BS+'pos('+str(width//2)+','+str(position)+')'+BS+'fs'+str(size)+extra
+        squeezed=len(group)==1 and len(line)>max_chars
+        if squeezed:
+            pos+=BS+'fscx'+str(max(1,100*max_chars//len(line)))
         if anim=='full_line' or (style=='clean' and anim=='highlight' and 'caption_active' not in custom):
             text='{'+pos+BS+'c'+rest+BS+'fad(90,0)}'+' '.join(cs(safe(w['text'])) for w in group)
             ass.append(f'Dialogue: 1,{stamp(begin,True)},{stamp(end,True)},Main,,0,0,0,,{text}')
@@ -194,11 +201,11 @@ def write(words,style,folder,name,hook='',position=1450,hook_y=300,width=1080,he
             chunks=[]
             for k in visible:
                 t=cs(safe(group[k]['text']));newest=(k==n)
-                if newest and (pop or anim in ('pop_in','one_by_one')):
+                if newest and not squeezed and (pop or anim in ('pop_in','one_by_one')):
                     pp=str(pop or 118)
                     chunks.append('{'+BS+'c'+active+BS+'fscx100'+BS+'fscy100'+BS+'t(0,110,'+BS+'fscx'+pp+BS+'fscy'+pp+')'+BS+'t(110,230,'+BS+'fscx100'+BS+'fscy100)}'+t+'{'+BS+'fscx100'+BS+'fscy100}')
                 else:chunks.append('{'+BS+'c'+(active if newest else rest)+'}'+t)
-            lead=(BS+'fscx82'+BS+'fscy82'+BS+'t(0,140,'+BS+'fscx100'+BS+'fscy100)'+BS+'fad(80,0)') if (anim=='pop_in_line' and n==0) else ''
+            lead=(BS+'fscx82'+BS+'fscy82'+BS+'t(0,140,'+BS+'fscx100'+BS+'fscy100)'+BS+'fad(80,0)') if (anim=='pop_in_line' and n==0 and not squeezed) else ''
             text='{'+pos+lead+'}'+' '.join(chunks)
             ass.append(f'Dialogue: 1,{stamp(a,True)},{stamp(b,True)},Main,,0,0,0,,{text}')
     if hook.strip():

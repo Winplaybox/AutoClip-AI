@@ -131,7 +131,150 @@
     }
   }
 
-  const state = { style: "pop", layout: "auto", limits: null, options: null };
+  const savedCaption = store.get("ac_caption", {}) || {};
+  const state = { style: savedCaption.style || "pop", layout: "auto", limits: null, options: null };
+  const captionValues = { ...(savedCaption.values || {}) };
+  const captionControls = new Map();
+  const cssFonts = new Map();
+  const captionDefaults = {
+    pop: [86, 3, 7, 3, 0], single: [116, 1, 8, 4, 0], box: [70, 4, 0, 0, 81],
+    karaoke: [80, 4, 7, 3, 0], minimal: [64, 9, 0, 3, 0],
+  };
+
+  function saveCaption() {
+    store.set("ac_caption", { style: state.style, values: captionValues, accent: $("#accent").value });
+  }
+
+  function captionSettings() {
+    const values = {};
+    for (const [key, { input }] of captionControls) {
+      if (!input.disabled && captionValues[key] !== undefined) values[key] = captionValues[key];
+    }
+    return values;
+  }
+
+  function captionApplicable(key) {
+    if (state.style === "none") return false;
+    const animation = captionValues.animation || state.options?.caption_options?.animations?.[state.style];
+    return key !== "highlight_color" || animation !== "static";
+  }
+
+  function rgba(hex, alpha) {
+    return '#' + hex.slice(1) + Math.round(255 * alpha / 100).toString(16).padStart(2, "0");
+  }
+
+  function captionPreview() {
+    const preview = $("#caption-sample");
+    preview.replaceChildren();
+    if (state.style === "none") return;
+    const custom = captionSettings();
+    const [size, count, outline, shadow, box] = captionDefaults[state.style] || captionDefaults.pop;
+    const animation = custom.animation || state.options.caption_options.animations?.[state.style] || "static";
+    const font = captionControls.get("font")?.spec.choices.find(choice => choice.id === (custom.font || "inter"));
+    if (font?.asset && /^\/caption-fonts\/[a-z-]+$/.test(font.asset) && typeof FontFace === "function") {
+      if (!cssFonts.has(font.id)) {
+        const face = new FontFace("Caption-" + font.id, "url(" + JSON.stringify(BASE + font.asset) + ")", { weight: "900" });
+        cssFonts.set(font.id, face);
+        face.load().then(loaded => document.fonts.add(loaded)).catch(() => {});
+      }
+      preview.style.fontFamily = '"Caption-' + font.id + '", sans-serif';
+    } else preview.style.fontFamily = "sans-serif";
+    const legacyY = state.style === "minimal" ? 75 : 70;
+    const margin = custom.margin ?? (custom.position === "middle" ? 0 : custom.position ? 8 : state.style === "minimal" ? 25 : 0);
+    const position = custom.position === "top" ? margin : custom.position === "middle" ? 50 + margin :
+      custom.position === "bottom" || state.style === "minimal" ? 100 - margin : legacyY + margin;
+    const anchor = custom.position === "top" ? "0%" : custom.position === "bottom" ||
+      (!custom.position && state.style === "minimal") ? "-100%" : "-50%";
+    for (const [key, value] of Object.entries({
+      y: Math.min(97, position) + "%", anchor, size: custom.size ?? size, text: custom.text_color || "#FFFFFF",
+      highlight: custom.highlight_color || $("#accent").value, outline: custom.outline_color || "#000000",
+      "outline-size": custom.outline_width ?? outline, shadow: custom.shadow_color || "#00000099",
+      "shadow-size": custom.shadow_depth ?? shadow,
+      box: rgba(custom.box_color || "#000000", custom.box_opacity ?? (box || (custom.box_color ? 100 : 0))),
+    })) preview.style.setProperty("--caption-" + key, value);
+    const sample = { devanagari: "अपनी कहानी अपने अंदाज़ में सुनाएँ", bengali: "আপনার গল্প নিজের মতো বলুন",
+      tamil: "உங்கள் கதையை உங்கள் பாணியில் சொல்லுங்கள்", arabic: "احك قصتك بطريقتك الخاصة" };
+    const line = document.createElement("div");
+    line.dataset.animation = animation;
+    const words = (sample[custom.font] || "Make every word stand out").split(" ").slice(0, custom.max_words ?? count);
+    line.style.setProperty("--caption-cycle", Math.max(1800, words.length * 450) + "ms");
+    const casing = custom.casing || (state.style === "minimal" ? "as-is" : "upper");
+    words.forEach((word, index) => {
+      const span = document.createElement("span");
+      span.textContent = casing === "upper" ? word.toUpperCase() : casing === "lower" ? word.toLowerCase() :
+        casing === "title" ? word[0].toUpperCase() + word.slice(1).toLowerCase() : word;
+      span.style.setProperty("--caption-delay", index * 220 + "ms");
+      if (index) line.append(" ");
+      line.append(span);
+    });
+    if (custom.font === "arabic") line.dir = "rtl";
+    preview.append(line);
+  }
+
+  function updateCaptionControls() {
+    const supported = captionControls.size > 0;
+    $("#caption-custom").hidden = !supported;
+    $("#legacy-accent").hidden = supported || ["minimal", "none"].includes(state.style);
+    if (!supported) return;
+    const none = state.style === "none";
+    $("#caption-disabled").hidden = !none;
+    $("#caption-reset").hidden = none;
+    for (const [key, { input, label, reset }] of captionControls) {
+      label.hidden = input.disabled = !captionApplicable(key);
+      if (reset) reset.disabled = input.disabled || captionValues[key] === undefined;
+    }
+    captionPreview();
+  }
+
+  function makeCaptionControls(fields) {
+    for (const [key, spec] of Object.entries(fields || {})) {
+      const label = document.createElement("label");
+      label.textContent = spec.label;
+      const input = document.createElement(spec.choices ? "select" : "input");
+      const container = document.createElement("span");
+      let reset;
+      if (spec.choices) {
+        input.add(new Option("Preset default", ""));
+        for (const item of spec.choices) input.add(new Option(item.name, item.id));
+        input.value = captionValues[key] ?? "";
+      } else if (spec.type === "color") {
+        container.className = "caption-color";
+        input.type = "color";
+        input.value = captionValues[key] || ({ highlight_color: $("#accent").value, text_color: "#FFFFFF" }[key] || "#000000");
+        reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "btn sm";
+        reset.textContent = "Default";
+        reset.setAttribute("aria-label", "Use preset " + spec.label.toLowerCase());
+        reset.addEventListener("click", () => {
+          delete captionValues[key];
+          input.value = ({ highlight_color: $("#accent").value, text_color: "#FFFFFF" }[key] || "#000000");
+          saveCaption();
+          updateCaptionControls();
+        });
+      } else {
+        input.type = "number";
+        input.min = spec.min;
+        input.max = spec.max;
+        input.step = "1";
+        input.placeholder = "Default";
+        input.value = captionValues[key] ?? "";
+      }
+      input.addEventListener("input", () => {
+        if (!input.value || !input.validity.valid) delete captionValues[key];
+        else captionValues[key] = input.type === "number" ? input.valueAsNumber : input.value;
+        saveCaption();
+        updateCaptionControls();
+      });
+      if (reset) {
+        container.append(input, reset);
+        label.append(container);
+      } else label.append(input);
+      $("#caption-fields").append(label);
+      captionControls.set(key, { label, input, spec, reset });
+    }
+    updateCaptionControls();
+  }
 
   function chips(container, items, key) {
     container.textContent = "";
@@ -142,6 +285,10 @@
       b.addEventListener("click", () => {
         state[key] = it.id;
         $$(".chip", container).forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
+        if (key === "style") {
+          saveCaption();
+          updateCaptionControls();
+        }
       });
       container.appendChild(b);
     }
@@ -159,7 +306,9 @@
     let o = FALLBACK_OPTIONS;
     try { o = await api("/options"); } catch { /* keep fallback */ }
     state.options = o;
+    if (!o.caption_styles.some(choice => choice.id === state.style)) state.style = o.caption_styles[0].id;
     chips($("#styles"), o.caption_styles, "style");
+    makeCaptionControls(o.caption_options?.fields);
     chips($("#layouts"), o.layouts, "layout");
     const sel = $("#language");
     sel.textContent = "";
@@ -366,7 +515,19 @@
 
   const range = $("#maxClips");
   range.addEventListener("input", () => { $("#maxClipsOut").textContent = range.value; });
-  $("#accent").addEventListener("input", (e) => { $("#accentOut").textContent = e.target.value.toUpperCase(); });
+  if (/^#[0-9a-f]{6}$/i.test(savedCaption.accent)) $("#accent").value = savedCaption.accent;
+  $("#accentOut").textContent = $("#accent").value.toUpperCase();
+  $("#accent").addEventListener("input", (e) => {
+    $("#accentOut").textContent = e.target.value.toUpperCase();
+    saveCaption();
+  });
+  $("#caption-reset").addEventListener("click", () => {
+    for (const key of Object.keys(captionValues)) delete captionValues[key];
+    captionControls.clear();
+    $("#caption-fields").replaceChildren();
+    makeCaptionControls(state.options.caption_options.fields);
+    saveCaption();
+  });
 
   const drop = $("#drop"), fileIn = $("#file");
   const showFile = () => {
@@ -387,10 +548,12 @@
     let minLen = Math.max(8, Math.min(90, +$("#minLen").value || 20));
     let maxLen = Math.max(15, Math.min(180, +$("#maxLen").value || 60));
     if (maxLen < minLen + 5) maxLen = minLen + 5;
+    const caption = captionSettings();
     return {
       max_clips: +range.value, min_len: minLen, max_len: maxLen, caption_style: state.style, layout: state.layout,
       language: $("#language").value || "auto", resolution: +$("#resolution").value, accent: $("#accent").value,
       hook: $("#hook").checked, focus: $("#focus").value.trim().slice(0, 300), stt_model: $("#sttModel").value || "auto",
+      ...(Object.keys(caption).length ? { caption } : {}),
     };
   }
 
