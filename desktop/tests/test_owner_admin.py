@@ -6,19 +6,45 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import keyring
+from keyring.errors import NoKeyringError, PasswordDeleteError
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 import admin_auth
 import admin_oauth
 import admin_publish
 import admin_queue
 import owner_admin
-from admin_store import Store
+from admin_store import SecretStoreError, Store
+
+
+TEST_OWNER = 'owner@example.test'
+
+
+@pytest.fixture(autouse=True)
+def memory_keyring(monkeypatch):
+    vault = {}
+
+    def get_password(service, name):
+        return vault.get((service, name))
+
+    def set_password(service, name, value):
+        vault[(service, name)] = value
+
+    def delete_password(service, name):
+        if (service, name) not in vault:
+            raise PasswordDeleteError('missing')
+        del vault[(service, name)]
+
+    monkeypatch.setattr(keyring, 'get_password', get_password)
+    monkeypatch.setattr(keyring, 'set_password', set_password)
+    monkeypatch.setattr(keyring, 'delete_password', delete_password)
+    monkeypatch.delenv(admin_auth.OWNER_ENV, raising=False)
+    return vault
 
 
 @pytest.fixture
@@ -40,7 +66,7 @@ def firebase(monkeypatch):
     def token(**changes):
         claims = dict(iss=admin_auth.ISSUER, aud=admin_auth.PROJECT, sub='owner-uid',
                       iat=int(time.time())-1, exp=int(time.time())+600, auth_time=int(time.time())-2,
-                      email=admin_auth.DEFAULT_OWNER, email_verified=True, firebase={'sign_in_provider': 'google.com'})
+                      email=TEST_OWNER, email_verified=True, firebase={'sign_in_provider': 'google.com'})
         claims.update(changes)
 
         def encode(raw):
@@ -58,20 +84,34 @@ def firebase(monkeypatch):
     {'email_verified': False}, {'exp': 1}, {'firebase': {'sign_in_provider': 'password'}},
 ])
 def test_firebase_rejects_forbidden_claims_even_when_signed(firebase, changes):
-    verifier = admin_auth.FirebaseVerifier()
+    verifier = admin_auth.FirebaseVerifier(TEST_OWNER)
     assert verifier.verify(firebase()) == 'owner-uid'
     with pytest.raises(ValueError, match='Invalid owner sign-in'):
         verifier.verify(firebase(**changes))
+
+
+def test_firebase_requires_configured_owner_email(firebase, tmp_path, monkeypatch):
+    assert not hasattr(admin_auth, 'DEFAULT_OWNER')
+    verifier = admin_auth.FirebaseVerifier()
+    assert not verifier.configured
+    with pytest.raises(ValueError, match='Owner email is not configured'):
+        verifier.verify(firebase())
+    owner_dir = tmp_path / 'owner-admin'
+    owner_dir.mkdir()
+    (owner_dir / 'owner.txt').write_text('\n  local-owner@example.test \n', encoding='utf-8')
+    assert admin_auth.resolve_owner_email(tmp_path) == 'local-owner@example.test'
+    monkeypatch.setenv(admin_auth.OWNER_ENV, 'env-owner@example.test')
+    assert admin_auth.resolve_owner_email(tmp_path) == 'env-owner@example.test'
 
 
 def test_firebase_rejects_signature_change(firebase):
     parts = firebase().split('.')
     parts[-1] = ('A' if parts[-1][0] != 'A' else 'B') + parts[-1][1:]
     with pytest.raises(ValueError, match='Invalid owner sign-in'):
-        admin_auth.FirebaseVerifier().verify('.'.join(parts))
+        admin_auth.FirebaseVerifier(TEST_OWNER).verify('.'.join(parts))
 
 
-def test_admin_requires_owner_and_loopback_and_keeps_settings_local(tmp_path, firebase, monkeypatch):
+def test_admin_requires_owner_and_loopback_and_keeps_settings_local(tmp_path, firebase, monkeypatch, memory_keyring):
     app = FastAPI()
     jobs = {}
 
@@ -89,6 +129,7 @@ def test_admin_requires_owner_and_loopback_and_keeps_settings_local(tmp_path, fi
     owner_admin.attach(app, tmp_path, tmp_path, upload, make, jobs)
     monkeypatch.setattr(admin_queue.Scheduler, 'start', lambda self: None)
     calls = []
+    revokes = []
 
     def provider(method, url, **kw):
         calls.append((method, url, kw))
@@ -97,13 +138,20 @@ def test_admin_requires_owner_and_loopback_and_keeps_settings_local(tmp_path, fi
         assert url.endswith('/channels') and kw['params']['mine'] == 'true'
         return {'items': [{'id': 'channel', 'snippet': {'title': 'Owner channel'}}]}
 
+    def revoke(method, url, **kw):
+        revokes.append((method, url, kw))
+        return True
+
     monkeypatch.setattr(admin_oauth, 'request', provider)
+    monkeypatch.setattr(admin_oauth, 'revoke_request', revoke)
 
     async def exercise():
         transport = httpx.ASGITransport(app=app, client=('127.0.0.1', 12345))
         origin = 'http://127.0.0.1:8770'
         headers = {'authorization': 'Bearer '+firebase()}
         async with httpx.AsyncClient(transport=transport, base_url=origin) as client:
+            assert (await client.get('/admin/api/settings', headers=headers)).status_code == 503
+            monkeypatch.setenv(admin_auth.OWNER_ENV, TEST_OWNER)
             assert (await client.get('/admin/api/settings')).status_code == 401
             assert (await client.post('/admin/api/source')).status_code == 401
             assert (await client.get('/admin/api/settings', headers={'authorization': 'Bearer '+firebase(email_verified=False)})).status_code == 401
@@ -130,6 +178,9 @@ def test_admin_requires_owner_and_loopback_and_keeps_settings_local(tmp_path, fi
                 'state': state, 'platform': 'youtube', 'account': 'channel',
             })
             assert response.status_code == 200
+            raw_db = (tmp_path / 'owner-admin' / 'scheduler.sqlite3').read_bytes()
+            assert b'fake-secret' not in raw_db
+            assert b'offline-token' not in raw_db
             await client.post('/admin/api/batch', headers=headers, json={
                 'url': 'https://www.youtube.com/watch?v=example', 'count': 1,
             })
@@ -139,7 +190,10 @@ def test_admin_requires_owner_and_loopback_and_keeps_settings_local(tmp_path, fi
             }]})
             assert response.status_code == 200
             assert (await client.get('/admin/api/queue', headers=headers)).json()[0]['status'] == 'queued'
-            assert (await client.delete('/admin/api/accounts/youtube', headers=headers)).status_code == 200
+            disc = await client.delete('/admin/api/accounts/youtube', headers=headers)
+            assert disc.status_code == 200 and disc.json() == {'ok': True, 'revoked': True, 'shared': False}
+            assert revokes == [('POST', admin_oauth.GOOGLE_REVOKE, {'data': {'token': 'offline-token'}})]
+            assert ('autoclip-owner-admin', 'account:youtube:refresh') not in memory_keyring
             assert (await client.get('/admin/api/settings', headers=headers)).json()['accounts'] == {}
         lan = httpx.ASGITransport(app=app, client=('192.168.1.100', 54321))
         async with httpx.AsyncClient(transport=lan, base_url=origin) as client:
@@ -258,3 +312,79 @@ def test_publish_local_bytes_and_scheduled_provider_fields(tmp_path, monkeypatch
         assert admin_publish.instagram(account, config, path, slot, {'caption': 'Caption'}, remote, remote.update, at) == status
     assert uploads == [(host, path.read_bytes()) for host in (
         'www.googleapis.com', 'rupload.facebook.com', 'rupload.facebook.com')]
+
+
+def test_store_keeps_secrets_in_keyring_and_migrates_legacy_plaintext(tmp_path, monkeypatch, memory_keyring):
+    store = Store(tmp_path)
+    store.set('credentials', {'google_id': 'gid', 'google_secret': 'gsec', 'meta_id': 'mid', 'meta_secret': 'msec'})
+    store.set('account:youtube', {'id': 'ch', 'name': 'YT', 'platform': 'youtube', 'refresh': 'yt-ref', 'client_id': 'gid'})
+    store.set('account:facebook', {'id': 'pg', 'name': 'FB', 'platform': 'facebook', 'token': 'pg-tok', 'user_token': 'usr-tok', 'client_id': 'mid'})
+    raw_db = store.path.read_bytes()
+    for secret in (b'gsec', b'msec', b'yt-ref', b'pg-tok', b'usr-tok'):
+        assert secret not in raw_db
+    assert store.get('credentials')['google_secret'] == 'gsec'
+    assert store.get('credentials')['meta_secret'] == 'msec'
+    assert store.get('account:youtube')['refresh'] == 'yt-ref'
+    assert store.get('account:facebook')['token'] == 'pg-tok'
+    assert store.get('account:facebook')['user_token'] == 'usr-tok'
+    assert 'refresh' not in store.get('account:youtube', include_secrets=False)
+
+    # Legacy plaintext row in SQLite is migrated to keyring and scrubbed from SQLite on read
+    memory_keyring.clear()
+    with store.db() as db:
+        db.execute('INSERT OR REPLACE INTO settings VALUES (?, ?)',
+                   ('credentials', json.dumps({'google_id': 'gid', 'google_secret': 'legacy-secret'})))
+    migrated = store.get('credentials')
+    assert migrated['google_secret'] == 'legacy-secret'
+    assert memory_keyring[('autoclip-owner-admin', 'credentials:google_secret')] == 'legacy-secret'
+    with store.db() as db:
+        row = json.loads(db.execute("SELECT value FROM settings WHERE key='credentials'").fetchone()[0])
+    assert 'google_secret' not in row
+
+    # Unavailable OS keychain fails closed without writing secrets to SQLite
+    def fail_set(*_args):
+        raise NoKeyringError('no backend')
+
+    monkeypatch.setattr(keyring, 'set_password', fail_set)
+    with pytest.raises(SecretStoreError):
+        store.set('credentials', {'google_id': 'gid', 'google_secret': 'must-not-write'})
+    assert b'must-not-write' not in store.path.read_bytes()
+
+
+def test_disconnect_revokes_meta_and_handles_shared_grant_and_provider_errors(tmp_path, monkeypatch, memory_keyring):
+    store = Store(tmp_path)
+    store.set('account:facebook', {'id': 'pg', 'name': 'FB', 'platform': 'facebook',
+                                   'token': 'page-tok', 'user_token': 'user-tok', 'client_id': 'meta-app'})
+    store.set('account:instagram', {'id': 'ig', 'name': 'IG', 'platform': 'instagram',
+                                    'token': 'page-tok', 'user_token': 'user-tok', 'client_id': 'meta-app'})
+    connection = admin_oauth.Connections(store)
+    revokes = []
+
+    def fake_revoke(method, url, **kw):
+        revokes.append((method, url, kw))
+        return True
+
+    monkeypatch.setattr(admin_oauth, 'revoke_request', fake_revoke)
+
+    # First disconnect keeps shared Meta grant while Instagram is still connected
+    first = connection.disconnect('facebook')
+    assert first == {'revoked': False, 'shared': True}
+    assert revokes == []
+    assert store.get('account:facebook') is None
+    assert ('autoclip-owner-admin', 'account:facebook:token') not in memory_keyring
+
+    # Disconnecting the last Meta platform revokes the Meta grant
+    second = connection.disconnect('instagram')
+    assert second == {'revoked': True, 'shared': False}
+    assert revokes == [('DELETE', admin_oauth.GRAPH + '/me/permissions',
+                        {'headers': {'Authorization': 'Bearer user-tok'}})]
+    assert store.get('account:instagram') is None
+    assert ('autoclip-owner-admin', 'account:instagram:user_token') not in memory_keyring
+
+    # Provider revocation failure still removes local account and keyring secret
+    store.set('account:youtube', {'id': 'ch', 'name': 'YT', 'platform': 'youtube', 'refresh': 'yt-ref', 'client_id': 'gid'})
+    monkeypatch.setattr(admin_oauth, 'revoke_request', lambda *args, **kwargs: False)
+    failed = connection.disconnect('youtube')
+    assert failed == {'revoked': False, 'shared': False}
+    assert store.get('account:youtube') is None
+    assert ('autoclip-owner-admin', 'account:youtube:refresh') not in memory_keyring

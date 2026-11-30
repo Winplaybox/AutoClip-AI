@@ -170,9 +170,11 @@ async function loadSettings() {
     const account = accounts[key];
     return row(label, account ? account.name : 'Not connected', account
       ? button('Disconnect', async () => {
-          await api('/accounts/' + key, 'DELETE');
+          const result = await api('/accounts/' + key, 'DELETE');
           await loadSettings();
-          notice(label + ' disconnected on this PC.');
+          if (result.revoked) notice(label + ' disconnected and provider access revoked.');
+          else if (result.shared) notice(label + ' disconnected on this PC; Meta grant kept for the other connected Meta platform.');
+          else notice(label + ' disconnected on this PC. Revoke access in your provider account if needed.');
         })
       : button('Connect', async () => {
           const response = await api('/oauth/' + (key === 'youtube' ? 'youtube' : 'meta') + '/start', 'POST');

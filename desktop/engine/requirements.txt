@@ -11,4 +11,5 @@ streamlink
 pytchat
 cryptography>=43,<49
 httpx>=0.27,<1
+keyring>=25,<26
 tzdata>=2025.2
