@@ -7,11 +7,13 @@ import shlex
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tarfile
 import threading
 import time
+import zipfile
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,7 +23,7 @@ from urllib.request import Request, urlopen
 import pytest
 
 import autoclip_updater
-from updates import ASSETS, download, extract, parse_manifest, version_parts
+from updates import ASSETS, EXE, HELPER, download, extract, parse_manifest, version_parts
 
 DESKTOP = Path(__file__).resolve().parents[1]
 
@@ -72,6 +74,40 @@ def test_extraction_rejects_traversal(tmp_path):
     with pytest.raises(ValueError, match="Invalid path"):
         extract(archive, tmp_path / "staged")
     assert not (tmp_path / "outside").exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX staging symlinks")
+@pytest.mark.parametrize("target", ["resource", "../../outside"], ids=["internal", "escaping"])
+def test_extraction_checks_symlinks_under_canonical_staging_parent(tmp_path, target):
+    staging_parent = tmp_path / "real"
+    staging_parent.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(staging_parent, target_is_directory=True)
+    root = alias / "staged"
+    root.mkdir()
+    (root / "outside").write_bytes(b"outside")
+
+    archive = tmp_path / "update.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        for launcher in (EXE, HELPER):
+            item = zipfile.ZipInfo(f"AutoClipDesktop/{launcher}")
+            item.external_attr = (stat.S_IFREG | 0o755) << 16
+            bundle.writestr(item, b"launcher")
+        bundle.writestr("AutoClipDesktop/_internal/resource", b"resource")
+        link = zipfile.ZipInfo("AutoClipDesktop/_internal/link")
+        link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        bundle.writestr(link, target)
+
+    link_path = root / "AutoClipDesktop" / "_internal" / "link"
+    if target == "resource":
+        assert extract(archive, root) == root.resolve() / "AutoClipDesktop"
+        assert link_path.is_symlink()
+        assert link_path.read_bytes() == b"resource"
+    else:
+        with pytest.raises(ValueError, match="Unsafe update archive symlink"):
+            extract(archive, root)
+        assert not link_path.is_symlink()
+        assert (root / "outside").read_bytes() == b"outside"
 
 
 def test_failed_relaunch_restores_previous_folder_and_restarts_it(tmp_path):

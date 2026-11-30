@@ -107,6 +107,7 @@ def archive_path(root, name):
 
 
 def extract(archive, root):
+    root = root.resolve()
     install = root / "AutoClipDesktop"
     links = []
     def entry(name, mode, directory, open_entry, link=None):
