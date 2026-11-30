@@ -27,7 +27,11 @@ def smoke(command):
                 if app.poll() is not None:
                     raise RuntimeError(f"Desktop launcher exited with {app.returncode}")
                 try:
-                    if json.loads(get("/ping", {"Origin": "https://winplaybox.github.io"}))["desktop"] == "autoclip":
+                    ping = json.loads(get("/ping", {"Origin": "https://winplaybox.github.io"}))
+                    if ping["desktop"] == "autoclip":
+                        expected = os.environ.get("EXPECTED_AUTOCLIP_VERSION")
+                        if expected and ping["version"] != expected:
+                            raise RuntimeError(f"Expected version {expected}, got {ping['version']}")
                         break
                 except (URLError, TimeoutError):
                     pass

@@ -9,9 +9,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,6 +32,12 @@ jobs:
         env:
           PYTHONPATH: engine
         run: python -m pytest tests -q
+      - id: version
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          base=$(PYTHONPATH=desktop/engine python -c 'from version import VERSION; print(VERSION.rsplit(".", 1)[0])')
+          echo "version=$base.$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
 
   build:
     needs: test
@@ -54,7 +66,11 @@ jobs:
           python -m pip install -r desktop/engine/requirements.txt
 
       - name: Build app folder (PyInstaller)
+        env:
+          APP_VERSION: ${{ needs.test.outputs.version }}
         run: |
+          printf 'VERSION = "%s"\n' "$APP_VERSION" > desktop/engine/version.py
+          python -m PyInstaller --noconfirm --onefile --name AutoClipUpdater desktop/autoclip_updater.py
           python -m PyInstaller --noconfirm --onedir --name AutoClipDesktop \
             --paths desktop/engine \
             --collect-all yt_dlp --collect-all faster_whisper --collect-all ctranslate2 \
@@ -63,11 +79,15 @@ jobs:
             --add-data "desktop/engine/app.js:." --add-data "desktop/engine/extras.js:." \
             --add-data "desktop/engine/transcripts.js:." --add-data "desktop/engine/vision.js:." \
             --add-data "desktop/engine/style.css:." --add-data "desktop/engine/ovd.css:." --add-data "desktop/engine/ovd.js:." \
-            --add-data "desktop/engine/theme.js:." --add-data "desktop/engine/donate.json:." --add-data "desktop/NEONCLIPPING-LICENSE:." \
+            --add-data "desktop/engine/theme.js:." --add-data "desktop/engine/update.js:." --add-data "desktop/engine/donate.json:." --add-data "desktop/NEONCLIPPING-LICENSE:." \
             --add-data "desktop/engine/fonts:fonts" --add-data "desktop/engine/models:models" \
             desktop/autoclip_desktop.py
+          if [ "$RUNNER_OS" = Windows ]; then suffix=.exe; else suffix=; fi
+          mv "dist/AutoClipUpdater$suffix" dist/AutoClipDesktop/
 
       - name: Smoke test the built app (starts, serves UI, answers /ping)
+        env:
+          EXPECTED_AUTOCLIP_VERSION: ${{ needs.test.outputs.version }}
         run: python desktop/smoke_app.py dist/AutoClipDesktop/AutoClipDesktop
 
       - name: Archive
@@ -77,9 +97,17 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             Windows) 7z a "../AutoClipDesktop-$TARGET.zip" AutoClipDesktop ;;
-            macOS) ditto -c -k --keepParent AutoClipDesktop "../AutoClipDesktop-$TARGET.zip" ;;
+            macOS) ditto -c -k --norsrc --keepParent AutoClipDesktop "../AutoClipDesktop-$TARGET.zip" ;;
             Linux) tar czf "../AutoClipDesktop-$TARGET.tar.gz" AutoClipDesktop ;;
           esac
+
+      - name: Verify update archive structure
+        env:
+          TARGET: ${{ matrix.target }}
+          EXTENSION: ${{ matrix.archive }}
+          PYTHONPATH: desktop/engine
+        run: |
+          python -c 'import sys, tempfile; from pathlib import Path; from updates import extract; d = tempfile.TemporaryDirectory(); extract(Path(sys.argv[1]), Path(d.name))' "AutoClipDesktop-$TARGET.$EXTENSION"
 
       - id: upload
         uses: actions/upload-artifact@v4
@@ -112,7 +140,7 @@ jobs:
 
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -125,17 +153,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          APP_VERSION: ${{ needs.test.outputs.version }}
         run: |
           win=packages/AutoClipDesktop-win64/AutoClipDesktop-win64.zip
           signed=packages/AutoClipDesktop-signed/AutoClipDesktop-win64.zip
           if [ -f "$signed" ]; then win="$signed"; fi
+          arm=packages/AutoClipDesktop-mac-arm64/AutoClipDesktop-mac-arm64.zip
+          mac=packages/AutoClipDesktop-mac-x64/AutoClipDesktop-mac-x64.zip
+          linux=packages/AutoClipDesktop-linux-x64/AutoClipDesktop-linux-x64.tar.gz
+          jq -n --arg version "$APP_VERSION" \
+            --arg win "$(sha256sum "$win" | cut -d' ' -f1)" \
+            --arg arm "$(sha256sum "$arm" | cut -d' ' -f1)" \
+            --arg mac "$(sha256sum "$mac" | cut -d' ' -f1)" \
+            --arg linux "$(sha256sum "$linux" | cut -d' ' -f1)" \
+            '{version: $version, assets: {
+              win64: {name: "AutoClipDesktop-win64.zip", sha256: $win},
+              "mac-arm64": {name: "AutoClipDesktop-mac-arm64.zip", sha256: $arm},
+              "mac-x64": {name: "AutoClipDesktop-mac-x64.zip", sha256: $mac},
+              "linux-x64": {name: "AutoClipDesktop-linux-x64.tar.gz", sha256: $linux}
+            }}' > latest.json
           if gh release view desktop-latest >/dev/null 2>&1; then
             gh release delete desktop-latest --yes --cleanup-tag
           fi
-          gh release create desktop-latest "$win" \
-            packages/AutoClipDesktop-mac-arm64/AutoClipDesktop-mac-arm64.zip \
-            packages/AutoClipDesktop-mac-x64/AutoClipDesktop-mac-x64.zip \
-            packages/AutoClipDesktop-linux-x64/AutoClipDesktop-linux-x64.tar.gz \
+          gh release create desktop-latest "$win" "$arm" "$mac" "$linux" latest.json \
             --title "AutoClip Desktop (Windows, macOS, Linux)" \
             --notes "Download the archive for your OS and architecture, extract it, and open AutoClipDesktop. See the repository desktop README for setup instructions." \
             --target "$GITHUB_SHA"

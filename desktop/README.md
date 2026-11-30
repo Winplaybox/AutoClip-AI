@@ -25,6 +25,19 @@ Long videos: Fast mode (default over 10 minutes) downloads only the audio first 
 
 Live clips use the main **Burn in subtitles** toggle. Turn it off before starting Live to skip captioning; there is no separate Live captions checkbox.
 
+## Update AutoClip
+
+If your existing copy has no update banner or **Restart to update** button, close it and download and extract
+the [latest release](https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest) once. Open the new
+launcher instead of the old one. Both use the same per-user data directory outside the extracted app folder.
+
+After that, the launcher checks for releases at startup and every four hours. Finish active jobs or stop Live,
+then select **Restart to update**. AutoClip downloads and verifies the archive before shutting down. An external
+updater swaps the folders, restarts AutoClip, and restores the previous install if the new app cannot start.
+Install in a writable folder and keep the executable, updater and application files together. On Windows,
+close other programs that have the install folder open if replacement fails. On Mac and Linux the replacement
+server runs in the background and writes to `desktop-restart.log` in the per-user AutoClip Desktop directory.
+
 ## Phone (Android / iPhone)
 Start the launcher with `--phone` (PIN-protected), then open the printed `/m` address on your phone on the same
 Wi-Fi. The PC does the work; the phone is the remote. The public download page does not process clips.

@@ -30,7 +30,7 @@ test("the retirement worker unregisters itself and removes only this site's old 
   assert.equal(handlers.fetch, undefined);
 });
 
-async function landing(online, navigator) {
+async function landing(online, navigator, installed, latest) {
   const nodes = {};
   const node = (dataset = {}) => {
     const classes = new Set();
@@ -52,7 +52,7 @@ async function landing(online, navigator) {
   async function fetch(url, options) {
     calls.push({ url, options });
     if (!online) throw new TypeError("connection refused");
-    return { ok: true, json: async () => ({ desktop: "autoclip" }) };
+    return { ok: true, json: async () => url === "./version.json" ? { version: latest } : { desktop: "autoclip", version: installed } };
   }
   const window = {};
   const context = vm.createContext({ window, document, navigator, fetch, AbortSignal });
@@ -72,7 +72,7 @@ test("the download page only pings Desktop and gives a manual local link when de
   assert.equal(nodes["#downloadDesktop"].hidden, false);
   assert.deepEqual(downloads.map(link => link.classes.has("highlighted")), [true, false, false, false]);
   const html = fs.readFileSync("web/index.html", "utf8");
-  assert.match(html, /connect-src http:\/\/127\.0\.0\.1:8770;/);
+  assert.match(html, /connect-src http:\/\/127\.0\.0\.1:8770 'self';/);
   assert.match(html, /id="openFallback" href="http:\/\/127\.0\.0\.1:8770\/"/);
   assert.doesNotMatch(html, /<form\b|type="file"|api\.winplaybox\.in/);
 });
@@ -84,6 +84,21 @@ test("a valid Desktop ping switches the primary action to the local app", async 
   assert.equal(nodes["#downloadDesktop"].hidden, true);
   assert.equal(nodes["#desktopStatus"].textContent, "AutoClip Desktop is running");
   assert.deepEqual(downloads.map(link => link.classes.has("highlighted")), [false, false, false, true]);
+});
+
+test("only newer published versions prompt an update; legacy installs need one manual download", async () => {
+  for (const [installed, latest, message] of [
+    ["1.0.0", "1.1.10", /download the latest version/],
+    ["1.1.2", "1.1.10", /click Restart to update/],
+    ["1.1.10", "1.1.2", null],
+    ["1.1.10", "1.1.10", null],
+    ["1.1.10", "unpublished", null],
+  ]) {
+    const { nodes, calls } = await landing(true, { platform: "Linux x86_64" }, installed, latest);
+    assert.deepEqual(calls.map(call => call.url), ["http://127.0.0.1:8770/ping", "./version.json"]);
+    assert.equal(nodes["#desktopUpdate"].hidden, message === null);
+    if (message) assert.match(nodes["#desktopUpdate"].textContent, message);
+  }
 });
 
 test("phones and tablets see the desktop-only message without attempting a loopback ping", async () => {
