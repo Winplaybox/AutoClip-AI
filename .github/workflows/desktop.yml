@@ -76,6 +76,8 @@ jobs:
             --collect-all yt_dlp --collect-all faster_whisper --collect-all ctranslate2 \
             --collect-all streamlink --collect-submodules uvicorn \
             --add-data "desktop/engine/index.html:." --add-data "desktop/engine/mobile.html:." \
+            --add-data "desktop/engine/admin.html:." --add-data "desktop/engine/admin.js:." --add-data "desktop/engine/admin.css:." \
+            --collect-data tzdata \
             --add-data "desktop/engine/app.js:." --add-data "desktop/engine/extras.js:." \
             --add-data "desktop/engine/transcripts.js:." --add-data "desktop/engine/vision.js:." \
             --add-data "desktop/engine/style.css:." --add-data "desktop/engine/ovd.css:." --add-data "desktop/engine/ovd.js:." \
