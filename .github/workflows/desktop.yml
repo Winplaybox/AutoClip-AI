@@ -1,4 +1,4 @@
-name: Build AutoClip Desktop (Windows)
+name: Build AutoClip Desktop
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
     paths: ["desktop/**", ".github/workflows/desktop.yml"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
@@ -29,7 +29,19 @@ jobs:
 
   build:
     needs: test
-    runs-on: windows-latest
+    name: Build / ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, target: win64, archive: zip }
+          - { runner: macos-15, target: mac-arm64, archive: zip }
+          - { runner: macos-15-intel, target: mac-x64, archive: zip }
+          - { runner: ubuntu-24.04, target: linux-x64, archive: tar.gz }
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,53 +54,45 @@ jobs:
           python -m pip install -r desktop/engine/requirements.txt
 
       - name: Build app folder (PyInstaller)
-        shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --onedir --name AutoClipDesktop `
-            --paths desktop/engine `
-            --collect-all yt_dlp --collect-all faster_whisper --collect-all ctranslate2 `
-            --collect-all streamlink --collect-submodules uvicorn `
-            --add-data "desktop/engine/index.html;." --add-data "desktop/engine/mobile.html;." `
-            --add-data "desktop/engine/app.js;." --add-data "desktop/engine/extras.js;." `
-            --add-data "desktop/engine/transcripts.js;." --add-data "desktop/engine/vision.js;." `
-            --add-data "desktop/engine/style.css;." --add-data "desktop/engine/ovd.css;." --add-data "desktop/engine/ovd.js;." `
-            --add-data "desktop/engine/theme.js;." --add-data "desktop/engine/donate.json;." --add-data "desktop/NEONCLIPPING-LICENSE;." `
-            --add-data "desktop/engine/fonts;fonts" --add-data "desktop/engine/models;models" `
+          python -m PyInstaller --noconfirm --onedir --name AutoClipDesktop \
+            --paths desktop/engine \
+            --collect-all yt_dlp --collect-all faster_whisper --collect-all ctranslate2 \
+            --collect-all streamlink --collect-submodules uvicorn \
+            --add-data "desktop/engine/index.html:." --add-data "desktop/engine/mobile.html:." \
+            --add-data "desktop/engine/app.js:." --add-data "desktop/engine/extras.js:." \
+            --add-data "desktop/engine/transcripts.js:." --add-data "desktop/engine/vision.js:." \
+            --add-data "desktop/engine/style.css:." --add-data "desktop/engine/ovd.css:." --add-data "desktop/engine/ovd.js:." \
+            --add-data "desktop/engine/theme.js:." --add-data "desktop/engine/donate.json:." --add-data "desktop/NEONCLIPPING-LICENSE:." \
+            --add-data "desktop/engine/fonts:fonts" --add-data "desktop/engine/models:models" \
             desktop/autoclip_desktop.py
 
       - name: Smoke test the built app (starts, serves UI, answers /ping)
-        shell: pwsh
-        run: |
-          $env:AUTOCLIP_NO_BROWSER = "1"; $env:AUTOCLIP_PORT = "8799"
-          $env:LOCALAPPDATA = "$PWD\smoke"; New-Item -ItemType Directory -Force smoke | Out-Null
-          $p = Start-Process -FilePath dist/AutoClipDesktop/AutoClipDesktop.exe -PassThru -WindowStyle Hidden
-          $ok = $false
-          for ($i = 0; $i -lt 90; $i++) {
-            Start-Sleep -Seconds 2
-            try { $r = Invoke-RestMethod -Uri http://127.0.0.1:8799/ping -Headers @{Origin="https://winplaybox.github.io"}; if ($r.desktop -eq "autoclip") { $ok = $true; break } } catch {}
-          }
-          if (-not $ok) { throw "desktop app never answered /ping" }
-          $page = Invoke-WebRequest -Uri http://127.0.0.1:8799/ -UseBasicParsing
-          if ($page.Content -notmatch "AutoClip") { throw "UI not served" }
-          $ai = Invoke-RestMethod -Uri http://127.0.0.1:8799/api/ai
-          if ($ai.configured -ne $false) { throw "ai settings endpoint failed" }
-          Stop-Process -Id $p.Id -Force
+        run: python desktop/smoke_app.py dist/AutoClipDesktop/AutoClipDesktop
 
-      - name: Zip
-        shell: pwsh
-        run: Compress-Archive -Path dist/AutoClipDesktop -DestinationPath AutoClipDesktop-win64.zip
+      - name: Archive
+        working-directory: dist
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          case "$RUNNER_OS" in
+            Windows) 7z a "../AutoClipDesktop-$TARGET.zip" AutoClipDesktop ;;
+            macOS) ditto -c -k --keepParent AutoClipDesktop "../AutoClipDesktop-$TARGET.zip" ;;
+            Linux) tar czf "../AutoClipDesktop-$TARGET.tar.gz" AutoClipDesktop ;;
+          esac
 
       - id: upload
         uses: actions/upload-artifact@v4
         with:
-          name: AutoClipDesktop-unsigned
-          path: AutoClipDesktop-win64.zip
+          name: AutoClipDesktop-${{ matrix.target }}
+          path: AutoClipDesktop-${{ matrix.target }}.${{ matrix.archive }}
+          if-no-files-found: error
 
       # Free code signing for open source by SignPath Foundation. Skipped until the repo owner has
       # been approved and set the SIGNPATH_* variables/secret (see docs/CODE_SIGNING.md).
       - name: Sign with SignPath
         id: sign
-        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && github.ref == 'refs/heads/main' }}
+        if: ${{ matrix.target == 'win64' && vars.SIGNPATH_ORGANIZATION_ID != '' && github.ref == 'refs/heads/main' }}
         uses: signpath/github-action-submit-signing-request@v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -99,13 +103,39 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: signed
 
+      - uses: actions/upload-artifact@v4
+        if: steps.sign.outcome == 'success'
+        with:
+          name: AutoClipDesktop-signed
+          path: signed/AutoClipDesktop-win64.zip
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: AutoClipDesktop-*
+          path: packages
       - name: Publish release "desktop-latest"
-        if: github.ref == 'refs/heads/main'
-        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          $f = "AutoClipDesktop-win64.zip"
-          if (Test-Path "signed/AutoClipDesktop-win64.zip") { $f = "signed/AutoClipDesktop-win64.zip" }
-          gh release delete desktop-latest --yes --cleanup-tag 2>$null
-          gh release create desktop-latest $f --title "AutoClip Desktop (Windows)" --notes "Unzip, run AutoClipDesktop.exe. Runs on your PC: no upload, no limits." --target ${{ github.sha }}
+          win=packages/AutoClipDesktop-win64/AutoClipDesktop-win64.zip
+          signed=packages/AutoClipDesktop-signed/AutoClipDesktop-win64.zip
+          if [ -f "$signed" ]; then win="$signed"; fi
+          if gh release view desktop-latest >/dev/null 2>&1; then
+            gh release delete desktop-latest --yes --cleanup-tag
+          fi
+          gh release create desktop-latest "$win" \
+            packages/AutoClipDesktop-mac-arm64/AutoClipDesktop-mac-arm64.zip \
+            packages/AutoClipDesktop-mac-x64/AutoClipDesktop-mac-x64.zip \
+            packages/AutoClipDesktop-linux-x64/AutoClipDesktop-linux-x64.tar.gz \
+            --title "AutoClip Desktop (Windows, macOS, Linux)" \
+            --notes "Download the archive for your OS and architecture, extract it, and open AutoClipDesktop. See the repository desktop README for setup instructions." \
+            --target "$GITHUB_SHA"
