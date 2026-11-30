@@ -17,6 +17,16 @@ class GroupWords(unittest.TestCase):
         for mc in (12,17,24):
             for g in captions.group_words(words('a b c d e f g h i j k l m n o p'),max_chars=mc):
                 self.assertLessEqual(len(g),5)    # 4 + the merged lone word rule never exceeds 5 here
+    def test_groups_do_not_add_words_beyond_the_width_budget(self):
+        for text,max_words,budget in (
+            ('EXTRAORDINARY HIGHLIGHTS',4,11),
+            ('width fits here words',4,12),
+            ('one two three enormous',3,13),
+        ):
+            groups=captions.group_words(words(text),max_words=max_words,max_chars=budget)
+            self.assertEqual([w['text'] for group in groups for w in group],text.split())
+            for group in groups:
+                if len(group)>1:self.assertLessEqual(len(' '.join(w['text'] for w in group)),budget)
     def test_random_streams(self):
         import random
         random.seed(7)

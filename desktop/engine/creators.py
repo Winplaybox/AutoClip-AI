@@ -24,7 +24,7 @@ ERROR_COOLDOWN = 300         # after a failed start, wait 5 minutes
 from styling import KEYS as STYLE_KEYS
 from brands import KEYS as BRAND_KEYS
 from hooks import KEYS as HOOK_KEYS
-OPT_KEYS = ('aspect','resolution','fps','layout', 'cam', 'game', 'top', 'caption_style', 'language')+STYLE_KEYS+BRAND_KEYS+HOOK_KEYS
+OPT_KEYS = ('aspect','resolution','fps','layout', 'cam', 'game', 'top', 'captions', 'caption_y', 'caption_style', 'language')+STYLE_KEYS+BRAND_KEYS+HOOK_KEYS
 
 
 def parse_creator(text):

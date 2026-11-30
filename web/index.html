@@ -6,7 +6,7 @@
   <title>AutoClip AI — long videos to viral Shorts, with your own AI key | WinPlayBox</title>
   <meta name="description" content="Turn any long video into captioned 9:16 Shorts. Face-aware framing, 45 languages, animated captions. Bring your own AI key (Gemini, OpenAI, Groq, OpenRouter, Claude). Free by WinPlayBox.">
   <meta name="theme-color" content="#FFFFFF" id="themeColor">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://api.winplaybox.in http://localhost:* http://127.0.0.1:*; media-src https://api.winplaybox.in http://localhost:* http://127.0.0.1:*; connect-src https://api.winplaybox.in http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com https://api.winplaybox.in http://localhost:* http://127.0.0.1:*; img-src 'self' data: https://api.winplaybox.in http://localhost:* http://127.0.0.1:*; media-src https://api.winplaybox.in http://localhost:* http://127.0.0.1:*; connect-src https://api.winplaybox.in http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -112,10 +112,24 @@
           </div>
 
           <fieldset><legend>Caption style</legend><div class="chips" id="styles"></div></fieldset>
+          <fieldset id="caption-custom" class="caption-custom" hidden>
+            <legend>Customize captions</legend>
+            <div class="caption-editor">
+              <div>
+                <div id="caption-fields" class="caption-fields"></div>
+                <p id="caption-disabled" class="hint" hidden>Select a caption style to customize it.</p>
+                <button type="button" id="caption-reset" class="btn sm">Reset caption overrides</button>
+              </div>
+              <figure class="caption-demo">
+                <div id="caption-frame" class="caption-frame" aria-hidden="true"><div id="caption-sample"></div></div>
+                <figcaption>Live style preview · sample text</figcaption>
+              </figure>
+            </div>
+          </fieldset>
           <fieldset><legend>Framing</legend><div class="chips" id="layouts"></div></fieldset>
 
           <div class="grid two">
-            <label>Highlight colour
+            <label id="legacy-accent">Highlight colour
               <div class="color"><input id="accent" type="color" value="#FFE500"><code id="accentOut">#FFE500</code></div>
             </label>
             <label class="switch"><input id="hook" type="checkbox" checked><span>Big hook text in the first 3 seconds</span></label>

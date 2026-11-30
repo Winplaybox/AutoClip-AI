@@ -13,6 +13,8 @@ Anthropic), a hardened local server, and one-click Windows packaging.
 
 Long videos: Fast mode (default over 10 minutes) downloads only the audio first and renders only the chosen moments.
 
+Live clips use the main **Burn in subtitles** toggle. Turn it off before starting Live to skip captioning; there is no separate Live captions checkbox.
+
 ## Phone (Android / iPhone)
 Start with `set NEONCLIPPING_LAN=1` (PIN-protected), then open the printed `/m` address on your phone on the same
 Wi-Fi. The PC does the work; the phone is the remote. Or use the web version and upload from the phone.
