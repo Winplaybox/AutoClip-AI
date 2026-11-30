@@ -24,7 +24,14 @@ jobs:
         with:
           node-version: 20
       - name: Syntax check
-        run: node --check web/app.js && node --check web/theme.js && node --check web/config.js
+        run: |
+          node --check web/app.js
+          node --check web/theme.js
+          node --check web/config.js
+          node --check web/pwa.js
+          node --check web/sw.js
+      - name: PWA tests
+        run: node --test .github/tests/pwa.test.cjs
 
   deploy:
     needs: check
@@ -37,7 +44,8 @@ jobs:
       - name: Stamp cache-busting version
         run: |
           v=${GITHUB_SHA::8}
-          sed -i "s#styles.css\"#styles.css?v=$v\"#; s#app.js\"#app.js?v=$v\"#; s#config.js\"#config.js?v=$v\"#" web/index.html
+          sed -i "s#styles.css\"#styles.css?v=$v\"#; s#app.js\"#app.js?v=$v\"#; s#config.js\"#config.js?v=$v\"#; s#pwa.js\"#pwa.js?v=$v\"#" web/index.html
+          sed -i "s/^const VERSION = \"dev\";$/const VERSION = \"$v\";/" web/sw.js
           touch web/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
