@@ -15,9 +15,7 @@ speech, and renders clips and subtitles locally. The hosted site does not accept
    or the speech model. External AI providers are optional; you can clip local video without an API key.
 
 The hosted page can detect a running desktop app and link to it. If your browser blocks local-network detection,
-use **Already installed? Open it** or launch Desktop directly. Installing the hosted page as a PWA only saves the
-download and setup page; it does not install the editor. Phones and tablets don't run Desktop themselves, but
-you can [use a phone as a remote](desktop/README.md#phone-android--iphone) on the same network.
+use **Already installed? Open it** or launch Desktop directly. AutoClip runs on Windows, Mac, and Linux computers.
 
 ## GitHub Pages
 

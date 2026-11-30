@@ -25,6 +25,7 @@ nav { display: flex; gap: 18px; margin-left: auto; }
 nav a { color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600; padding: 12px 0; }
 nav a:hover { text-decoration: underline; }
 .theme { flex: 0 0 44px; height: 44px; border: 1px solid var(--border); border-radius: 50%; color: var(--text); background: var(--surface); }
+nav[hidden] + .theme { margin-left: auto; }
 
 main, footer { width: min(100% - 40px, 1000px); margin: 0 auto; }
 .hero { text-align: center; padding: 60px 0 34px; }
@@ -39,9 +40,7 @@ h2 { font-size: clamp(25px, 4vw, 34px); line-height: 1.15; }
 .button:hover { border-color: var(--accent); }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .primary:hover { text-decoration: underline; }
-.connection, .notice { display: flex; gap: 12px; align-items: center; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
-.notice { margin-top: 14px; justify-content: space-between; }
-.notice button { min-height: 44px; color: var(--accent); background: transparent; border: 0; }
+.connection { display: flex; gap: 12px; align-items: center; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .indicator { flex: 0 0 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .connected .indicator { background: var(--positive); }
 .connected strong { color: var(--positive); }

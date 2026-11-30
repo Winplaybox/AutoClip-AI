@@ -10,10 +10,15 @@
     updateTheme();
   });
 
+  const platform = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
+  if (navigator.userAgentData?.mobile || /Android|iPad|iPhone|iPod/i.test(navigator.userAgent || "") ||
+      platform === "android" || (platform === "macintel" && navigator.maxTouchPoints > 1)) {
+    for (const element of document.querySelectorAll("[data-desktop-only]")) element.hidden = true;
+    $("#desktopOnlyMessage").hidden = false;
+    return;
+  }
+
   function desktopOS() {
-    const platform = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
-    const agent = navigator.userAgent || "";
-    if (/Android|iPad|iPhone|iPod/i.test(agent) || (platform === "macintel" && navigator.maxTouchPoints > 1)) return "";
     if (platform.startsWith("win")) return "windows";
     if (platform.startsWith("mac")) return "mac";
     if (platform.startsWith("linux")) return "linux";
