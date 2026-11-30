@@ -192,7 +192,7 @@
   };
 
 
-  // ---- live clipping: clip length, hook source, captions switch, chat-hype meter, phone access box
+  // ---- live clipping: clip length, hook source, chat-hype meter, phone access box
   const liveBox = $('live-box');
   if (liveBox && !$('lv-len')) {
     const opts = document.createElement('div');
@@ -200,7 +200,7 @@
     opts.innerHTML = '<label>Clip length<select id="lv-len"><option value="10">10 s (short)</option><option value="20" selected>20 s (reel)</option><option value="30">30 s (viral)</option><option value="0">Auto (38 s)</option></select></label>' +
       '<label>Hook text<select id="lv-hook"><option value="ai">AI writes it</option><option value="title">Stream title</option><option value="custom">My own text</option></select></label>' +
       '<label id="lv-hook-wrap" hidden>Your hook<input id="lv-hook-text" type="text" maxlength="70" placeholder="Hook text on top"></label>' +
-      '<small class="muted">Live clips use the caption controls in Give it a voice.</small>';
+      '<small class="muted">Live clips follow “Burn in subtitles” under Give it a voice. Turn it off before starting Live to skip captioning and render faster.</small>';
     liveBox.parentNode.insertBefore(opts, liveBox);
     $('lv-hook').addEventListener('change', () => { $('lv-hook-wrap').hidden = $('lv-hook').value !== 'custom'; });
     const hype = document.createElement('div');

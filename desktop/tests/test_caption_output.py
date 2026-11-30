@@ -1,10 +1,22 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 import action
 import highlights
 import live_session
 import smart
+
+
+@pytest.mark.parametrize(('value', 'expected'), [
+    ('900', 900), (920.75, 920), (-2, 400), (2000, 1750),
+    ('invalid', 1450), (None, 1450), (True, 1450), (float('inf'), 1450),
+])
+def test_caption_y_clamps_to_export_range(value, expected):
+    from app import _clamp_caption_y
+
+    assert _clamp_caption_y(value) == expected
 
 
 def test_make_forwards_caption_toggle_and_height(monkeypatch, tmp_path):
