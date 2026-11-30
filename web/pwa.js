@@ -4,6 +4,13 @@
   const standalone = window.matchMedia("(display-mode: standalone)");
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  document.documentElement.dataset.mobilePlatform = isIOS ? "ios" : /Android|Mobile/.test(navigator.userAgent) ? "mobile" : "desktop";
+  const offline = document.querySelector("#offlineNote");
+  const showOffline = () => { offline.hidden = navigator.onLine; };
+  window.addEventListener("offline", showOffline);
+  window.addEventListener("online", showOffline);
+  offline.querySelector("button").addEventListener("click", () => { offline.hidden = true; });
+  showOffline();
   let deferredPrompt;
 
   function update() {

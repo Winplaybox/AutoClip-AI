@@ -11,6 +11,15 @@ ready title, description and hashtags.
 
 **Run locally:** Download [AutoClip Desktop](https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest) for Windows, macOS or Linux. See the [desktop setup guide](desktop/README.md#download-and-run) for platform and first-run requirements.
 
+| Platform | What works and what to expect |
+| --- | --- |
+| Android | Use Chrome or install the web app. Clipping runs online; videos save to Downloads. Keep the screen open while clips render. |
+| iPhone / iPad | In Safari, tap **Share → Add to Home Screen**. iOS may pause updates in the background, so keep the app open while clips render. Find downloads in Files, or use **Share → Save to Files** or **Save Video** (Photos) when available. |
+| Desktop app | Windows, macOS and Linux process local files without cloud quotas. First-time setup and online features need internet. For the unsigned macOS app, try **right-click → Open** on first launch; if blocked, see **Privacy & Security → Open Anyway**. |
+| Browser | No install required. Like the installed mobile web app, it needs internet to create clips. |
+
+Default cloud limits for both browser and mobile web app: **3 free videos per day per IP**, **500 MB per upload**, **90 minutes per source**, and **24 hours** of result storage. These defaults can change by deployment; the app shows the current limits from the server. Installing the web app does not remove these limits.
+
 ## Architecture
 
 ```
