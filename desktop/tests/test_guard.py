@@ -18,6 +18,21 @@ def test_ping_only_for_autoclip_site():
     assert 'access-control-allow-origin' not in sneaky.headers
 
 
+def test_desktop_ping_preflight_only_exposes_get_to_pages_and_local_preview():
+    for origin in ('https://winplaybox.github.io', 'http://127.0.0.1:5500', 'http://localhost:5500'):
+        response = c.options('/ping', headers={'Origin': origin, 'Access-Control-Request-Method': 'GET',
+                                              'Access-Control-Request-Private-Network': 'true'})
+        assert response.status_code == 204
+        assert response.headers['access-control-allow-origin'] == origin
+        assert response.headers['access-control-allow-private-network'] == 'true'
+        assert response.headers['access-control-allow-methods'] == 'GET'
+        assert 'access-control-allow-origin' not in c.get('/api/ai', headers={'Origin': origin}).headers
+    assert c.post('/api/ai', headers={'Origin': 'https://winplaybox.github.io'}, json={}).status_code == 403
+    response = c.options('/ping', headers={'Origin': 'http://127.0.0.1:5501'})
+    assert 'access-control-allow-origin' not in response.headers
+    assert 'access-control-allow-private-network' not in response.headers
+
+
 def test_rebinding_host_blocked():
     assert c.get('/api/ai', headers={'Host': 'evil.com'}).status_code == 403
 

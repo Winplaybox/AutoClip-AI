@@ -60,12 +60,12 @@ test("offline notice can be dismissed and returns on the next disconnect", () =>
   let dismiss;
   const offlineNote = { querySelector: () => ({ addEventListener: (_event, handler) => { dismiss = handler; } }) };
   const button = { addEventListener() {}, setAttribute() {} };
-  const document = { documentElement: { dataset: {} }, querySelector: id => id === "#offlineNote" ? offlineNote : button };
+  const document = { querySelector: id => id === "#offlineNote" ? offlineNote : button };
   const navigator = { onLine: false, userAgent: "iPhone", platform: "iPhone" };
   const window = { matchMedia: () => ({ matches: false, addEventListener() {} }),
     addEventListener: (name, handler) => { events[name] = handler; } };
   vm.runInNewContext(fs.readFileSync("web/pwa.js", "utf8"), { window, navigator, document });
-  assert.equal(document.documentElement.dataset.mobilePlatform, "ios");
+  assert.equal(button.hidden, false);
   assert.equal(offlineNote.hidden, false);
   dismiss();
   assert.equal(offlineNote.hidden, true);
@@ -75,4 +75,59 @@ test("offline notice can be dismissed and returns on the next disconnect", () =>
   navigator.onLine = false;
   events.offline();
   assert.equal(offlineNote.hidden, false);
+});
+
+async function landing(online, navigator) {
+  const nodes = {};
+  const node = (dataset = {}) => {
+    const classes = new Set();
+    return {
+      dataset, hidden: true, classes,
+      setAttribute() {}, addEventListener() {},
+      querySelector() { return this.badge ||= node(); },
+      classList: { add: name => classes.add(name), toggle: (name, value) => value ? classes.add(name) : classes.delete(name) },
+    };
+  };
+  const downloads = ["windows", "mac", "mac", "linux"].map(os => node({ os }));
+  const document = {
+    documentElement: { dataset: { theme: "light" } },
+    querySelector: selector => nodes[selector] ||= node(),
+    querySelectorAll: () => downloads,
+  };
+  const calls = [];
+  async function fetch(url, options) {
+    calls.push({ url, options });
+    if (!online) throw new TypeError("connection refused");
+    return { ok: true, json: async () => ({ desktop: "autoclip" }) };
+  }
+  const window = {};
+  const context = vm.createContext({ window, document, navigator, fetch, AbortSignal });
+  for (const file of ["config.js", "app.js"]) vm.runInContext(fs.readFileSync("web/" + file, "utf8"), context);
+  await new Promise(resolve => setImmediate(resolve));
+  return { nodes, downloads, calls };
+}
+
+test("the download page only pings Desktop and gives a manual local link when detection fails", async () => {
+  const { nodes, downloads, calls } = await landing(false, { platform: "Win32" });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "http://127.0.0.1:8770/ping");
+  assert.equal(calls[0].options.method, undefined); // GET; no job payload
+  assert.equal(calls[0].options.body, undefined);
+  assert.equal(nodes["#openDesktop"].hidden, true);
+  assert.equal(nodes["#openFallback"].hidden, false);
+  assert.equal(nodes["#downloadDesktop"].hidden, false);
+  assert.deepEqual(downloads.map(link => link.classes.has("highlighted")), [true, false, false, false]);
+  const html = fs.readFileSync("web/index.html", "utf8");
+  assert.match(html, /connect-src http:\/\/127\.0\.0\.1:8770;/);
+  assert.match(html, /id="openFallback" href="http:\/\/127\.0\.0\.1:8770\/"/);
+  assert.doesNotMatch(html, /<form\b|type="file"|api\.winplaybox\.in/);
+});
+
+test("a valid Desktop ping switches the primary action to the local app", async () => {
+  const { nodes, downloads } = await landing(true, { platform: "Linux armv8l", userAgent: "Android" });
+  assert.equal(nodes["#openDesktop"].hidden, false);
+  assert.equal(nodes["#openFallback"].hidden, true);
+  assert.equal(nodes["#downloadDesktop"].hidden, true);
+  assert.equal(nodes["#desktopStatus"].textContent, "AutoClip Desktop is running");
+  assert.ok(downloads.every(link => !link.classes.has("highlighted")));
 });

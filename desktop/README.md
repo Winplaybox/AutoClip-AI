@@ -27,7 +27,7 @@ Live clips use the main **Burn in subtitles** toggle. Turn it off before startin
 
 ## Phone (Android / iPhone)
 Start the launcher with `--phone` (PIN-protected), then open the printed `/m` address on your phone on the same
-Wi-Fi. The PC does the work; the phone is the remote. Or use the web version and upload from the phone.
+Wi-Fi. The PC does the work; the phone is the remote. The public download page does not process clips.
 
 ## Develop
 `pip install -r engine/requirements.txt` then `python autoclip_desktop.py` (needs ffmpeg).

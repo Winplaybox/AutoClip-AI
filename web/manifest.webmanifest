@@ -2,7 +2,7 @@
   "id": "./",
   "name": "AutoClip AI",
   "short_name": "AutoClip",
-  "description": "Turn long videos into captioned short clips.",
+  "description": "Download AutoClip Desktop and make captioned clips on your own computer.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
