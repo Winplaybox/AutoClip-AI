@@ -356,7 +356,14 @@ test("Platform copy fetches the selected clip and copies each field as shown", a
     fetch: async path => { requests.push(path); return { ok: true, json: async () => path.endsWith("/platforms") ? pack : [] }; },
   });
   vm.runInContext(fs.readFileSync("desktop/engine/app.js", "utf8"), context);
-  await vm.runInContext("platformButton('clip123').onclick()", context);
+  const vtt = document.getElementById("vtt");
+  // The test DOM's getElementById creates missing nodes, unlike the browser.
+  const getElementById = document.getElementById;
+  document.getElementById = id => id === "export-platforms" ? null : getElementById(id);
+  vtt.after = button => { vtt.next = button; };
+  vm.runInContext("showDownload({file: 'clip123'})", context);
+  assert.equal(vtt.next.id, "export-platforms");
+  await vtt.next.onclick();
   assert.ok(dialog.open);
   assert.ok(requests.includes("/clips/clip123/platforms"));
   const cards = document.getElementById("platform-fields").children;
