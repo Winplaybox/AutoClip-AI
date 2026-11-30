@@ -38,6 +38,11 @@
   const download = $("#downloadDesktop");
   const fallback = $("#openFallback");
   const update = $("#desktopUpdate");
+  const permissionHint = $("#desktopPermissionHint");
+  const retryInterval = 2000;
+  let retryUntil = 0;
+  let retryTimer;
+  let probeQueued = false;
 
   function older(installed, latest) {
     const valid = v => typeof v === "string" && /^(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}$/.test(v);
@@ -48,7 +53,13 @@
     return difference !== -1 && current[difference] < target[difference];
   }
 
-  async function probeDesktop() {
+  async function probeDesktop(automatic = false) {
+    if (check.disabled) {
+      if (!automatic) probeQueued = true;
+      return;
+    }
+    clearTimeout(retryTimer);
+    if (!automatic && retryUntil <= performance.now()) retryUntil = 0;
     check.disabled = true;
     let running = false;
     let installed;
@@ -66,6 +77,7 @@
     open.hidden = !running;
     fallback.hidden = running;
     download.hidden = running;
+    permissionHint.hidden = running;
     update.hidden = true;
     if (running && installed) {
       try {
@@ -78,10 +90,38 @@
         }
       } catch { /* Desktop detection still works without the release version */ }
     }
+    if (running) retryUntil = 0;
+    else {
+      retryUntil ||= performance.now() + 60000;
+      if (performance.now() + retryInterval <= retryUntil) {
+        retryTimer = setTimeout(() => {
+          if (performance.now() <= retryUntil) probeDesktop(true);
+        }, retryInterval);
+      }
+    }
     check.disabled = false;
+    if (probeQueued) {
+      probeQueued = false;
+      probeDesktop();
+    }
+  }
+
+  async function watchLocalPermission() {
+    if (!navigator.permissions?.query) return;
+    for (const name of ["local-network-access", "loopback-network"]) {
+      try {
+        const permission = await navigator.permissions.query({ name });
+        permission.addEventListener("change", () => probeDesktop());
+      } catch { /* This browser may not support this permission name. */ }
+    }
   }
 
   check.hidden = false;
-  check.addEventListener("click", probeDesktop);
+  check.addEventListener("click", () => probeDesktop());
+  window.addEventListener("focus", () => probeDesktop());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") probeDesktop();
+  });
+  watchLocalPermission();
   probeDesktop();
 })();

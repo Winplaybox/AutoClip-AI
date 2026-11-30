@@ -15,7 +15,7 @@ Choose an archive from the [desktop-latest release](https://github.com/Winplaybo
 | Windows (64-bit) | `AutoClipDesktop-win64.zip` | Open `AutoClipDesktop.exe`. |
 | macOS (Apple silicon) | `AutoClipDesktop-mac-arm64.zip` | Open `AutoClipDesktop` from the extracted folder. |
 | macOS (Intel) | `AutoClipDesktop-mac-x64.zip` | Open `AutoClipDesktop` from the extracted folder. |
-| Linux (x86_64, Ubuntu 24.04 or compatible) | `AutoClipDesktop-linux-x64.tar.gz` | From the extracted folder, run `./AutoClipDesktop`. |
+| Linux (x86_64, Ubuntu 22.04 or newer) | `AutoClipDesktop-linux-x64.tar.gz` | From the extracted folder, run `./AutoClipDesktop`. |
 
 On macOS, try **right-click → Open** for the unsigned executable. On newer macOS versions, if Gatekeeper still blocks it, see **System Settings → Privacy & Security → Open Anyway**. Only approve software from a source you trust.
 

@@ -31,6 +31,25 @@ test("the retirement worker unregisters itself and removes only this site's old 
 });
 
 async function landing(online, navigator, installed, latest) {
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const timers = new Map();
+  let now = 0;
+  let timerId = 0;
+  async function advance(milliseconds) {
+    const end = now + milliseconds;
+    for (const [id, timer] of timers) {
+      if (timer.time > end) break;
+      now = timer.time;
+      timers.delete(id);
+      timer.callback();
+      await settle();
+    }
+    now = end;
+  }
+  const events = () => ({
+    listeners: {},
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+  });
   const nodes = {};
   const node = (dataset = {}) => {
     const classes = new Set();
@@ -44,6 +63,7 @@ async function landing(online, navigator, installed, latest) {
   const downloads = ["windows", "mac", "mac", "linux"].map(os => node({ os }));
   const desktopOnly = Array.from({ length: 7 }, () => ({ hidden: false }));
   const document = {
+    ...events(),
     documentElement: { dataset: { theme: "light" } },
     querySelector: selector => nodes[selector] ||= node(),
     querySelectorAll: selector => selector === "[data-desktop-only]" ? desktopOnly : downloads,
@@ -54,11 +74,15 @@ async function landing(online, navigator, installed, latest) {
     if (!online) throw new TypeError("connection refused");
     return { ok: true, json: async () => url === "./version.json" ? { version: latest } : { desktop: "autoclip", version: installed } };
   }
-  const window = {};
-  const context = vm.createContext({ window, document, navigator, fetch, AbortSignal });
+  const window = events();
+  const context = vm.createContext({
+    window, document, navigator, fetch, AbortSignal, performance: { now: () => now },
+    setTimeout: (callback, delay) => timers.set(++timerId, { callback, time: now + delay }) && timerId,
+    clearTimeout: id => timers.delete(id),
+  });
   for (const file of ["config.js", "app.js"]) vm.runInContext(fs.readFileSync("web/" + file, "utf8"), context);
-  await new Promise(resolve => setImmediate(resolve));
-  return { nodes, downloads, desktopOnly, calls };
+  await settle();
+  return { nodes, downloads, desktopOnly, calls, advance, settle, window, document, setOnline: value => { online = value; } };
 }
 
 test("the download page only pings Desktop and gives a manual local link when detection fails", async () => {
@@ -84,6 +108,52 @@ test("a valid Desktop ping switches the primary action to the local app", async 
   assert.equal(nodes["#downloadDesktop"].hidden, true);
   assert.equal(nodes["#desktopStatus"].textContent, "AutoClip Desktop is running");
   assert.deepEqual(downloads.map(link => link.classes.has("highlighted")), [false, false, false, true]);
+});
+
+test("the hosted page retries a failed probe and stops retrying after it connects", async () => {
+  const view = await landing(false, { platform: "Win32" });
+  assert.equal(view.nodes["#desktopPermissionHint"].hidden, false);
+  assert.match(fs.readFileSync("web/index.html", "utf8"), /id="desktopPermissionHint"[^>]*>[^<]*click Allow/);
+  await view.advance(1999);
+  assert.equal(view.calls.length, 1);
+  view.setOnline(true);
+  await view.advance(1);
+  assert.equal(view.calls.length, 2);
+  assert.equal(view.nodes["#desktopPermissionHint"].hidden, true);
+  assert.equal(view.nodes["#openDesktop"].hidden, false);
+  await view.advance(65000);
+  assert.equal(view.calls.length, 2);
+});
+
+test("automatic retries stop after one minute; permission, focus and visibility retry immediately", async () => {
+  let permissionChanged;
+  const names = [];
+  const view = await landing(false, { platform: "Win32", permissions: {
+    async query({ name }) {
+      names.push(name);
+      if (name === "local-network-access") throw new TypeError("Unknown permission");
+      return { addEventListener(type, handler) { if (type === "change") permissionChanged = handler; } };
+    },
+  } });
+  assert.deepEqual(names, ["local-network-access", "loopback-network"]);
+  await view.advance(120000);
+  assert.equal(view.calls.length, 31);
+  permissionChanged();
+  await view.settle();
+  assert.equal(view.calls.length, 32);
+  view.window.listeners.focus();
+  await view.settle();
+  assert.equal(view.calls.length, 33);
+  view.document.visibilityState = "hidden";
+  view.document.listeners.visibilitychange();
+  await view.settle();
+  assert.equal(view.calls.length, 33);
+  view.document.visibilityState = "visible";
+  view.setOnline(true);
+  view.document.listeners.visibilitychange();
+  await view.settle();
+  assert.equal(view.calls.length, 34);
+  assert.equal(view.nodes["#openDesktop"].hidden, false);
 });
 
 test("only newer published versions prompt an update; legacy installs need one manual download", async () => {
@@ -117,4 +187,77 @@ test("phones and tablets see the desktop-only message without attempting a loopb
   const html = fs.readFileSync("web/index.html", "utf8");
   assert.match(html, /AutoClip runs on Windows, Mac, and Linux computers\./);
   assert.doesNotMatch(html, /rel="manifest"|pwa\.js|installApp|Add to Home Screen/);
+});
+
+test("the next Desktop offer hides the previous update success but still shows failures", async () => {
+  const state = { version: "1.1.10", latest: null, can_install: true, phase: "current",
+    result: { ok: true, message: "AutoClip updated to v1.1.10." } };
+  const createElement = () => ({
+    children: [], setAttribute() {}, addEventListener() {},
+    append(...children) { this.children.push(...children); },
+  });
+  let banner, poll;
+  vm.runInNewContext(fs.readFileSync("desktop/engine/update.js", "utf8"), {
+    document: { createElement, querySelector: () => ({ after(element) { banner = element; } }) },
+    fetch: async () => ({ ok: true, json: async () => state }),
+    AbortSignal, setTimeout: callback => { poll = callback; },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const [status, actions] = banner.children;
+  assert.equal(status.textContent, "AutoClip updated to v1.1.10.");
+  state.latest = "1.1.11";
+  state.phase = "available";
+  await poll();
+  assert.equal(status.textContent, "Update available v1.1.10 → v1.1.11");
+  assert.equal(actions.children[0].hidden, false);
+  state.result = { ok: false, message: "The update failed." };
+  await poll();
+  assert.match(status.textContent, /The update failed/);
+});
+
+test("Make clips refreshes the sidebar count without opening My clips", async () => {
+  function element() {
+    return {
+      children: [], dataset: {}, style: {}, value: "", classList: { toggle() {} },
+      setAttribute() {}, addEventListener() {}, querySelector: () => null,
+      getContext() { return { canvas: this }; },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+    };
+  }
+  const nodes = {};
+  const getElementById = id => nodes[id] ||= element();
+  getElementById("library-view").hidden = true;
+  getElementById("url").value = "https://www.youtube.com/watch?v=example";
+  const calls = [];
+  let exported = false;
+  async function fetch(path) {
+    calls.push(path);
+    let value = {};
+    if (path.startsWith("/layouts?")) value = [{ id: "blur", mode: "blur", width: 1080, height: 1920 }];
+    if (path === "/highlights" || path === "/creators") value = [];
+    if (path === "/make") value = { job: "make-job" };
+    if (path === "/make/make-job") {
+      exported = true;
+      value = { status: "done", progress: 1, elapsed_seconds: 2,
+        clips: [{ file: "exported", title: "Exported clip", start: 0, end: 5 }] };
+    }
+    if (path === "/library") {
+      value = exported ? [{ id: "exported", title: "Exported clip", meta: { duration: 5 }, settings: {}, created: 0 }] : [];
+    }
+    return { ok: true, json: async () => value };
+  }
+  vm.runInNewContext(fs.readFileSync("desktop/engine/app.js", "utf8"), {
+    document: { createElement: element, getElementById, querySelectorAll: () => [] },
+    window: {}, fetch, requestAnimationFrame() {}, setInterval() {},
+    localStorage: { getItem: () => null },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nodes["library-count"].textContent, 0);
+  await nodes.make.onclick();
+  assert.equal(nodes["library-count"].textContent, 1);
+  assert.equal(nodes["library-view"].hidden, true);
+  assert.match(nodes["make-status"].textContent, /Done · 1 clips/);
+  assert.deepEqual(calls.filter(path => path === "/library" || path.startsWith("/make")),
+    ["/library", "/make", "/make/make-job", "/library"]);
 });

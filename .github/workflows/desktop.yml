@@ -50,7 +50,7 @@ jobs:
           - { runner: windows-latest, target: win64, archive: zip }
           - { runner: macos-15, target: mac-arm64, archive: zip }
           - { runner: macos-15-intel, target: mac-x64, archive: zip }
-          - { runner: ubuntu-24.04, target: linux-x64, archive: tar.gz }
+          - { runner: ubuntu-22.04, target: linux-x64, archive: tar.gz }
     defaults:
       run:
         shell: bash

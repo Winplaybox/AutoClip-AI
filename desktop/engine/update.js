@@ -34,6 +34,7 @@
       original = update.version;
       const active = ["downloading", "installing", "restarting"].includes(update.phase);
       if (!active && (update.result || update.phase === "error")) accepted = false;
+      const result = update.latest && update.result?.ok ? null : update.result;
       banner.hidden = !update.latest && !update.result;
       restart.disabled = active || requesting;
       restart.hidden = !update.latest || !update.can_install;
@@ -45,7 +46,7 @@
       };
       status.textContent = messages[update.phase] || [
         update.latest && `Update available v${update.version} → v${update.latest}`,
-        actionError || update.message || update.result?.message,
+        actionError || update.message || result?.message,
       ].filter(Boolean).join(" — ");
     } catch {
       if (accepted) status.textContent = "Restarting AutoClip. Waiting for the local server…";
