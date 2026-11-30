@@ -7,6 +7,8 @@ ready title, description and hashtags.
 
 **Live:** https://winplaybox.github.io/AutoClip-AI/
 
+**Install on mobile:** Open the web app and choose **Install app** if your browser offers it. On iPhone or iPad, open the app in Safari and tap **Share → Add to Home Screen**. The installed app can open offline, but creating clips, uploading videos, and viewing online job results require an internet connection.
+
 **Run locally:** Download [AutoClip Desktop](https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest) for Windows, macOS or Linux. See the [desktop setup guide](desktop/README.md#download-and-run) for platform and first-run requirements.
 
 ## Architecture
