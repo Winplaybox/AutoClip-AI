@@ -5,6 +5,8 @@ speech, and renders clips and subtitles locally. The hosted site does not accept
 
 **Desktop download and setup:** https://winplaybox.github.io/AutoClip-AI/
 
+Use **Report feedback** on the setup page or in Desktop to create a public GitHub issue. Sending feedback is optional and transmits only the form fields, not your videos. Do not include sensitive information; an optional contact email will appear in the issue.
+
 ## Run on your computer
 
 1. Download [AutoClip Desktop](https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest) for Windows,

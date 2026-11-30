@@ -124,6 +124,33 @@ html body footer a{color:var(--text)!important}
 @media(max-width:760px){html body .sidebar{padding:0 14px!important;overflow-x:auto}html body .side-note{display:none}html body main{padding:20px 14px 48px!important}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+html body :is(button,.nav,.upload,summary,.social a,.don-links a,.download) { min-height: 40px; }
+html body :is(.brand,.nav,.social a,.don-links a,.download) { display: inline-flex; align-items: center; }
+html body .icon-btn { min-width: 40px; }
+html body :is(.stars button,.chip,.toolbar button) { min-width: 40px; }
+html body :is(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea) { min-height: 40px; max-width: 100%; }
+html body :is(.panel,.workspace,.source-side,.preview-side,.section-head,.social,.queue-item,.mk,.creator-row,.clip-card) {
+ min-width: 0; overflow-wrap: anywhere;
+}
+html body :is(.section-head,.candidate-row,.export-bar,.library-heading,.controls,.range-row,.top) { flex-wrap: wrap; }
+html body :is(.candidate-row,.controls,.range-row) > * { max-width: 100%; }
+html body :is(pre,code) { overflow-wrap: anywhere; }
+html body :is(#donate-dialog,.feedback-dialog) { max-width: calc(100% - 24px); }
+html body .side-note { white-space: nowrap; }
+html body .stars { flex-wrap: wrap; }
+@media (max-width: 800px) {
+ html body .workspace { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 600px) {
+ html body .sidebar { height: auto; flex-wrap: wrap; padding: 8px 14px!important; overflow: visible; }
+ html body .sidebar .brand { flex: 1 1 calc(100% - 62px); }
+ html body .sidebar .icon-btn { order: -1; margin-left: 0; }
+ html body .sidebar .nav { flex: 0 1 auto; }
+ html body .panel { padding: 14px; }
+ html body .caption-brand { grid-template-columns: minmax(0,1fr); }
+ html body :is(.export-bar > div,.range-row label:last-child) { min-width: 0; }
+}
+
 /* structural rules that lived in the old palette block */
 html body .layout-grid{grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
 html body .choice{display:flex;flex-direction:column;align-items:flex-start;min-height:146px;padding:15px;gap:4px}
