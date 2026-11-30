@@ -2,8 +2,8 @@
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 import re
+from version import VERSION
 
-VERSION = '1.0.0'
 ORIGINS = re.compile(r'^https://(winplaybox\.github\.io|([a-z0-9-]+\.)?winplaybox\.in)$')
 DEV_PING_ORIGINS = ('http://127.0.0.1:5500', 'http://localhost:5500')
 HOSTS = re.compile(r'^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$')

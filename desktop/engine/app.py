@@ -56,7 +56,7 @@ def media(id:str):
  return FileResponse(p,media_type='video/mp4')
 @app.get('/assets/{name}')
 def assets(name:str):
- if name not in ('app.js','style.css','extras.js','transcripts.js','vision.js','ovd.css','ovd.js','theme.js'):raise HTTPException(404)
+ if name not in ('app.js','style.css','extras.js','transcripts.js','vision.js','ovd.css','ovd.js','theme.js','update.js'):raise HTTPException(404)
  return FileResponse(ROOT/name)
 @app.get('/fonts/{name}')
 def fonts(name:str):

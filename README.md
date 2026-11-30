@@ -18,11 +18,14 @@ Use **Report feedback** on the setup page or in Desktop to create a public GitHu
 
 The hosted page can detect a running desktop app and link to it. If your browser blocks local-network detection,
 use **Already installed? Open it** or launch Desktop directly. AutoClip runs on Windows, Mac, and Linux computers.
+Already have an older copy? [Install the latest release once](desktop/README.md#update-autoclip) to get the
+**Restart to update** button for future releases.
 
 ## GitHub Pages
 
 The workflow in `.github/workflows/pages.yml` publishes the static `web/` directory. Its only app connection is a
-read-only check of the local Desktop server. No hosted backend is needed. The desktop ping already permits the
+read-only check of the local Desktop server. It compares the running version to the published release version.
+No hosted backend is needed. The desktop ping already permits the
 GitHub Pages origin and WinPlayBox domains.
 
 To preview the download page locally:

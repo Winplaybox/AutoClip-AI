@@ -73,10 +73,10 @@ def port_open(p: int) -> bool:
         return s.connect_ex(("127.0.0.1", p)) == 0
 
 
-def main() -> None:
+def main(*, install=None, manifest_url=None) -> None:
     if "--phone" in sys.argv:  # control AutoClip from a phone on the same Wi-Fi (PIN protected)
         os.environ["NEONCLIPPING_LAN"] = "1"
-    d = base_dir()
+    d = base_dir().resolve()
     os.environ.setdefault("NEONCLIPPING_DATA_DIR", str(d / "data"))
     os.environ.setdefault("NEONCLIPPING_PORT", str(PORT))
     here = Path(getattr(sys, "_MEIPASS", Path(__file__).parent / "engine"))
@@ -93,8 +93,32 @@ def main() -> None:
         threading.Thread(target=lambda: (time.sleep(2.5), webbrowser.open(url)), daemon=True).start()
     import uvicorn
     import app as engine  # noqa: E402  (engine/app.py)
-    uvicorn.run(engine.app, host="0.0.0.0" if os.environ.get("NEONCLIPPING_LAN") == "1" else "127.0.0.1",
-                port=PORT, log_level="warning")
+    os.environ["NEONCLIPPING_DATA_DIR"] = str(engine.DATA)
+    from updates import EXE, HELPER, MANIFEST_URL, UpdateManager, attach
+    server = uvicorn.Server(uvicorn.Config(
+        engine.app, host="0.0.0.0" if os.environ.get("NEONCLIPPING_LAN") == "1" else "127.0.0.1",
+        port=PORT, log_level="warning",
+    ))
+    if install is None and getattr(sys, "frozen", False):
+        exe = Path(sys.executable).resolve()
+        if exe.name == EXE and (exe.parent / HELPER).is_file() and here.resolve() == exe.parent / "_internal":
+            install = exe.parent
+    if install and (d.resolve().is_relative_to(install) or engine.DATA.is_relative_to(install)):
+        install = None
+    def busy():
+        active = ("running", "starting", "recording")
+        return (any(row.get("status") in active for row in engine.state.copy().values()) or
+                any(session.state.get("status") in active for session in engine.LIVE.copy().values()))
+    if install and Path.cwd().resolve().is_relative_to(install):
+        os.chdir(d)
+    updater = UpdateManager(install, d, PORT, sys.argv[1:], lambda: setattr(server, "should_exit", True),
+                            busy, manifest_url=manifest_url or MANIFEST_URL)
+    attach(engine.app, updater)
+    updater.start()
+    try:
+        server.run()
+    finally:
+        updater.stop.set()
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@
   <title>AutoClip AI — captioned clips on your PC | WinPlayBox</title>
   <meta name="description" content="Turn long videos into captioned vertical clips on your own computer. Download AutoClip Desktop for Windows, macOS or Linux.">
   <meta name="theme-color" content="#FFFFFF">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src http://127.0.0.1:8770 https://api.winplaybox.in; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src http://127.0.0.1:8770 'self' https://api.winplaybox.in; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -44,6 +44,8 @@
       <div class="connection-copy">
         <strong id="desktopStatus" role="status">Run AutoClip Desktop to make clips.</strong>
         <a id="openFallback" href="http://127.0.0.1:8770/">Already installed? Open it</a>
+        <span id="desktopPermissionHint" hidden>If your browser asks for access to apps on this device, click Allow.</span>
+        <span id="desktopUpdate" role="status" hidden></span>
       </div>
       <button class="button" type="button" id="checkDesktop" hidden>Check again</button>
     </section>

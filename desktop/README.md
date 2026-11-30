@@ -15,7 +15,7 @@ Choose an archive from the [desktop-latest release](https://github.com/Winplaybo
 | Windows (64-bit) | `AutoClipDesktop-win64.zip` | Open `AutoClipDesktop.exe`. |
 | macOS (Apple silicon) | `AutoClipDesktop-mac-arm64.zip` | Open `AutoClipDesktop` from the extracted folder. |
 | macOS (Intel) | `AutoClipDesktop-mac-x64.zip` | Open `AutoClipDesktop` from the extracted folder. |
-| Linux (x86_64, Ubuntu 24.04 or compatible) | `AutoClipDesktop-linux-x64.tar.gz` | From the extracted folder, run `./AutoClipDesktop`. |
+| Linux (x86_64, Ubuntu 22.04 or newer) | `AutoClipDesktop-linux-x64.tar.gz` | From the extracted folder, run `./AutoClipDesktop`. |
 
 On macOS, try **right-click → Open** for the unsigned executable. On newer macOS versions, if Gatekeeper still blocks it, see **System Settings → Privacy & Security → Open Anyway**. Only approve software from a source you trust.
 
@@ -24,6 +24,19 @@ The launcher uses an installed FFmpeg and FFprobe if available, or downloads the
 Long videos: Fast mode (default over 10 minutes) downloads only the audio first and renders only the chosen moments.
 
 Live clips use the main **Burn in subtitles** toggle. Turn it off before starting Live to skip captioning; there is no separate Live captions checkbox.
+
+## Update AutoClip
+
+If your existing copy has no update banner or **Restart to update** button, close it and download and extract
+the [latest release](https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest) once. Open the new
+launcher instead of the old one. Both use the same per-user data directory outside the extracted app folder.
+
+After that, the launcher checks for releases at startup and every four hours. Finish active jobs or stop Live,
+then select **Restart to update**. AutoClip downloads and verifies the archive before shutting down. An external
+updater swaps the folders, restarts AutoClip, and restores the previous install if the new app cannot start.
+Install in a writable folder and keep the executable, updater and application files together. On Windows,
+close other programs that have the install folder open if replacement fails. On Mac and Linux the replacement
+server runs in the background and writes to `desktop-restart.log` in the per-user AutoClip Desktop directory.
 
 ## Phone (Android / iPhone)
 Start the launcher with `--phone` (PIN-protected), then open the printed `/m` address on your phone on the same
