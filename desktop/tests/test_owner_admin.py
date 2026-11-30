@@ -2,6 +2,7 @@ import asyncio
 import base64
 from datetime import datetime, timedelta, timezone
 import json
+import sqlite3
 import time
 from urllib.parse import parse_qs, urlsplit
 
@@ -13,6 +14,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 import admin_auth
 import admin_oauth
@@ -329,11 +331,13 @@ def test_store_keeps_secrets_in_keyring_and_migrates_legacy_plaintext(tmp_path, 
     assert store.get('account:facebook')['user_token'] == 'usr-tok'
     assert 'refresh' not in store.get('account:youtube', include_secrets=False)
 
-    # Legacy plaintext row in SQLite is migrated to keyring and scrubbed from SQLite on read
     memory_keyring.clear()
     with store.db() as db:
         db.execute('INSERT OR REPLACE INTO settings VALUES (?, ?)',
                    ('credentials', json.dumps({'google_id': 'gid', 'google_secret': 'legacy-secret'})))
+    assert store.get('credentials') == {'google_id': 'gid'}
+    assert not memory_keyring
+    store.migrate_secrets()
     migrated = store.get('credentials')
     assert migrated['google_secret'] == 'legacy-secret'
     assert memory_keyring[('autoclip-owner-admin', 'credentials:google_secret')] == 'legacy-secret'
@@ -349,6 +353,96 @@ def test_store_keeps_secrets_in_keyring_and_migrates_legacy_plaintext(tmp_path, 
     with pytest.raises(SecretStoreError):
         store.set('credentials', {'google_id': 'gid', 'google_secret': 'must-not-write'})
     assert b'must-not-write' not in store.path.read_bytes()
+
+
+@pytest.mark.parametrize('legacy_rows', [True, False])
+def test_startup_migrates_all_secrets_and_vacuums_once(tmp_path, monkeypatch, memory_keyring, legacy_rows):
+    store = Store(tmp_path)
+    rows = {
+        'credentials': {'google_id': 'gid', 'google_secret': 'legacy-google', 'meta_secret': 'legacy-meta'},
+        'account:youtube': {'id': 'yt', 'refresh': 'legacy-youtube'},
+        'account:facebook': {'id': 'fb', 'token': 'legacy-page', 'user_token': 'legacy-fb-user'},
+        'account:instagram': {'id': 'ig', 'token': 'legacy-instagram', 'user_token': 'legacy-ig-user'},
+    }
+    expected_vault = {(store.service, f'{key}:{field}'): value for key, row in rows.items()
+                      for field, value in row.items() if value.startswith('legacy-')}
+    public_rows = {key: {field: value for field, value in row.items() if not value.startswith('legacy-')}
+                   for key, row in rows.items()}
+    with store.db() as db:
+        db.execute('PRAGMA secure_delete=OFF')
+        db.executemany('INSERT INTO settings VALUES (?, ?)', [
+            (key, json.dumps(row)) for key, row in (rows if legacy_rows else public_rows).items()
+        ])
+        db.execute('INSERT INTO settings VALUES (?, ?)', ('account:retired', '{"token":"stale-plaintext"}'))
+        db.execute('DELETE FROM settings WHERE key=?', ('account:retired',))
+    assert b'stale-plaintext' in store.path.read_bytes()
+    if legacy_rows:
+        assert b'legacy-google' in store.path.read_bytes()
+    else:
+        memory_keyring.update(expected_vault)
+
+    statements = []
+    connect = sqlite3.connect
+
+    def trace_connection(*args, **kwargs):
+        db = connect(*args, **kwargs)
+        db.set_trace_callback(statements.append)
+        return db
+
+    monkeypatch.setattr(sqlite3, 'connect', trace_connection)
+
+    def assert_clean_before_scheduler_starts(_scheduler):
+        assert memory_keyring == expected_vault
+        with store.db() as db:
+            assert db.execute('PRAGMA secure_delete').fetchone()[0] == 1
+            assert {row[0]: json.loads(row[1]) for row in db.execute('SELECT * FROM settings')} == public_rows
+        raw_db = store.path.read_bytes()
+        assert b'stale-plaintext' not in raw_db
+        assert all(value.encode() not in raw_db for value in expected_vault.values())
+
+    monkeypatch.setattr(admin_queue.Scheduler, 'start', assert_clean_before_scheduler_starts)
+    app = FastAPI()
+    owner_admin.attach(app, tmp_path, tmp_path, None, None, {})
+    with TestClient(app):
+        pass
+    assert statements.count('VACUUM') == 1
+
+    def unexpected_write(*_args):
+        pytest.fail('Already migrated secrets must not be written again')
+
+    monkeypatch.setattr(keyring, 'set_password', unexpected_write)
+    with TestClient(app):
+        pass
+    assert statements.count('VACUUM') == 1
+
+
+def test_startup_keeps_all_plaintext_when_later_keychain_write_fails(tmp_path, monkeypatch, memory_keyring):
+    store = Store(tmp_path)
+    with store.db() as db:
+        db.executemany('INSERT INTO settings VALUES (?, ?)', [
+            ('credentials', '{"google_secret":"legacy-first"}'),
+            ('account:youtube', '{"refresh":"legacy-second"}'),
+        ])
+    original_db = store.path.read_bytes()
+    set_password = keyring.set_password
+
+    def fail_second(service, name, value):
+        if name == 'account:youtube:refresh':
+            raise NoKeyringError('no backend')
+        set_password(service, name, value)
+
+    def unexpected_start(_scheduler):
+        pytest.fail('The scheduler must not start with an incomplete migration')
+
+    monkeypatch.setattr(keyring, 'set_password', fail_second)
+    monkeypatch.setattr(admin_queue.Scheduler, 'start', unexpected_start)
+    app = FastAPI()
+    owner_admin.attach(app, tmp_path, tmp_path, None, None, {})
+    with pytest.raises(SecretStoreError, match='OS keychain is unavailable'):
+        with TestClient(app):
+            pass
+    assert memory_keyring == {(store.service, 'credentials:google_secret'): 'legacy-first'}
+    assert store.path.read_bytes() == original_db
 
 
 def test_disconnect_revokes_meta_and_handles_shared_grant_and_provider_errors(tmp_path, monkeypatch, memory_keyring):

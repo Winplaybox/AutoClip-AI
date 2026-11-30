@@ -41,6 +41,7 @@ class Store:
         db = sqlite3.connect(self.path)
         db.row_factory = sqlite3.Row
         try:
+            db.execute('PRAGMA secure_delete=ON')
             db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
             db.execute('''CREATE TABLE IF NOT EXISTS queue (
                 id INTEGER PRIMARY KEY, batch TEXT NOT NULL, file TEXT NOT NULL, platform TEXT NOT NULL,
@@ -52,6 +53,33 @@ class Store:
                 yield db
         finally:
             db.close()
+
+    def migrate_secrets(self):
+        if not self.path.exists():
+            return
+        with self.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            needs_initial_vacuum = db.execute('PRAGMA user_version').fetchone()[0] == 0
+            updates = []
+            for key, fields in SECRET_FIELDS.items():
+                row = db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+                if not row:
+                    continue
+                value = json.loads(row[0])
+                if not isinstance(value, dict) or not any(field in value for field in fields):
+                    continue
+                for field in fields:
+                    secret = value.pop(field, None)
+                    if isinstance(secret, str) and secret:
+                        self._set_secret(f'{key}:{field}', secret)
+                updates.append((json.dumps(value), key))
+            if not updates and not needs_initial_vacuum:
+                return
+            db.executemany('UPDATE settings SET value=? WHERE key=?', updates)
+            db.commit()
+            db.execute('VACUUM')
+            if needs_initial_vacuum:
+                db.execute('PRAGMA user_version=1')
 
     def _get_secret(self, name):
         try:
@@ -84,17 +112,13 @@ class Store:
             value = json.loads(row[0])
             fields = SECRET_FIELDS.get(key)
             if isinstance(value, dict) and fields:
-                legacy = {field: value.pop(field) for field in fields if field in value}
-                if legacy:
-                    for field, secret in legacy.items():
-                        if isinstance(secret, str) and secret:
-                            self._set_secret(f'{key}:{field}', secret)
-                    db.execute('INSERT OR REPLACE INTO settings VALUES (?, ?)', (key, json.dumps(value)))
-                if include_secrets:
-                    for field in fields:
-                        secret = self._get_secret(f'{key}:{field}')
-                        if secret is not None:
-                            value[field] = secret
+                for field in fields:
+                    value.pop(field, None)
+                    if not include_secrets:
+                        continue
+                    secret = self._get_secret(f'{key}:{field}')
+                    if secret is not None:
+                        value[field] = secret
             return value
 
     def set(self, key, value):

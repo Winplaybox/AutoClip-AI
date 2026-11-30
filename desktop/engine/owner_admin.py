@@ -54,6 +54,7 @@ def attach(app, data, root, upload, make, jobs):
 
     @asynccontextmanager
     async def lifespan(_):
+        store.migrate_secrets()
         scheduler.start()
         try:
             yield
