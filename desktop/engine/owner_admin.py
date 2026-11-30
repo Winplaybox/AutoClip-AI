@@ -1,14 +1,13 @@
 from contextlib import asynccontextmanager
-import os
 import re
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 
-from admin_auth import DEFAULT_OWNER, FirebaseVerifier
+from admin_auth import FirebaseVerifier, resolve_owner_email
 from admin_oauth import Connections, OAuthError
 from admin_queue import DEFAULT, Scheduler, copy_fields, schedule_settings
-from admin_store import PLATFORMS, Store
+from admin_store import PLATFORMS, SecretStoreError, Store
 from platform_packages import for_record
 from reedit import read_record
 
@@ -29,7 +28,7 @@ def attach(app, data, root, upload, make, jobs):
     store = Store(data)
     scheduler = Scheduler(store, data)
     connections = Connections(store)
-    verifier = FirebaseVerifier(os.environ.get('AUTOCLIP_OWNER_EMAIL', DEFAULT_OWNER))
+    verifier = FirebaseVerifier(lambda: resolve_owner_email(data, store))
 
     def local(request: Request):
         if (not request.client or request.client.host != '127.0.0.1'
@@ -37,6 +36,8 @@ def attach(app, data, root, upload, make, jobs):
             raise HTTPException(403, 'Open Admin on this PC at 127.0.0.1.')
 
     def owner(request: Request):
+        if not verifier.configured:
+            raise HTTPException(503, 'Owner admin is not configured. Set AUTOCLIP_OWNER_EMAIL or save your email in owner-admin/owner.txt.')
         scheme, _, token = request.headers.get('authorization', '').partition(' ')
         try:
             if scheme.lower() != 'bearer':
@@ -47,6 +48,9 @@ def attach(app, data, root, upload, make, jobs):
 
     def clean_error(error):
         return HTTPException(400, str(error))
+
+    def keychain_error(error):
+        return HTTPException(503, str(error))
 
     @asynccontextmanager
     async def lifespan(_):
@@ -82,10 +86,13 @@ def attach(app, data, root, upload, make, jobs):
 
     @api.get('/settings')
     def settings():
-        credentials = store.get('credentials', {})
+        try:
+            credentials = store.get('credentials', {})
+        except SecretStoreError as error:
+            raise keychain_error(error) from None
         accounts = {}
         for platform in PLATFORMS:
-            account = store.get('account:'+platform)
+            account = store.get('account:'+platform, include_secrets=False)
             if account:
                 accounts[platform] = {k: account[k] for k in ('id', 'name')}
         return {'credentials': {key: bool(credentials.get(key)) if key.endswith('_secret')
@@ -94,7 +101,10 @@ def attach(app, data, root, upload, make, jobs):
 
     @api.put('/credentials')
     def credentials(body: dict):
-        saved = store.get('credentials', {})
+        try:
+            saved = store.get('credentials', {})
+        except SecretStoreError as error:
+            raise keychain_error(error) from None
         for key in CREDENTIALS:
             if key not in body:
                 continue
@@ -108,7 +118,10 @@ def attach(app, data, root, upload, make, jobs):
                 value = value.strip()
             if value or not key.endswith('_secret'):
                 saved[key] = value
-        store.set('credentials', saved)
+        try:
+            store.set('credentials', saved)
+        except SecretStoreError as error:
+            raise keychain_error(error) from None
         return {'ok': True}
 
     @api.put('/schedule')
@@ -128,6 +141,8 @@ def attach(app, data, root, upload, make, jobs):
             return {'url': connections.start(provider, uid)}
         except OAuthError as error:
             raise clean_error(error) from None
+        except SecretStoreError as error:
+            raise keychain_error(error) from None
 
     @api.post('/oauth/complete')
     def complete(body: dict, uid=Depends(owner)):
@@ -144,6 +159,8 @@ def attach(app, data, root, upload, make, jobs):
             connections.select(str(body.get('state', '')), uid, body.get('platform'), body.get('account'))
         except OAuthError as error:
             raise clean_error(error) from None
+        except SecretStoreError as error:
+            raise keychain_error(error) from None
         scheduler.wake.set()
         return {'ok': True}
 
@@ -151,8 +168,11 @@ def attach(app, data, root, upload, make, jobs):
     def disconnect(platform: str):
         if platform not in PLATFORMS:
             raise HTTPException(404)
-        store.set('account:'+platform, None)
-        return {'ok': True}
+        try:
+            result = connections.disconnect(platform)
+        except SecretStoreError as error:
+            raise keychain_error(error) from None
+        return {'ok': True, **result}
 
     @api.post('/source')
     async def source(file: UploadFile = File(...)):

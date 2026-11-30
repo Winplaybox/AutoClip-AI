@@ -3,20 +3,41 @@ import json
 import os
 import sqlite3
 
+import keyring
+from keyring.errors import KeyringError, PasswordDeleteError
+
 
 PLATFORMS = ('youtube', 'facebook', 'instagram')
+KEYRING_SERVICE = 'autoclip-owner-admin'
+SECRET_FIELDS = {
+    'credentials': ('google_secret', 'meta_secret'),
+    'account:youtube': ('refresh',),
+    'account:facebook': ('token', 'user_token'),
+    'account:instagram': ('token', 'user_token'),
+}
+
+
+class SecretStoreError(RuntimeError):
+    pass
 
 
 class Store:
-    def __init__(self, data):
+    def __init__(self, data, service=KEYRING_SERVICE):
         self.dir = data / 'owner-admin'
         self.path = self.dir / 'scheduler.sqlite3'
+        self.service = service
 
     @contextmanager
     def db(self):
         self.dir.mkdir(mode=0o700, exist_ok=True)
         descriptor = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
         os.close(descriptor)
+        if os.name != 'nt':
+            try:
+                os.chmod(self.dir, 0o700)
+                os.chmod(self.path, 0o600)
+            except OSError:
+                pass
         db = sqlite3.connect(self.path)
         db.row_factory = sqlite3.Row
         try:
@@ -32,11 +53,61 @@ class Store:
         finally:
             db.close()
 
-    def get(self, key, default=None):
+    def _get_secret(self, name):
+        try:
+            return keyring.get_password(self.service, name)
+        except KeyringError:
+            raise SecretStoreError('OS keychain is unavailable. Unlock or configure your system keyring.') from None
+
+    def _set_secret(self, name, value):
+        if not value:
+            self._delete_secret(name)
+            return
+        try:
+            keyring.set_password(self.service, name, value)
+        except KeyringError:
+            raise SecretStoreError('OS keychain is unavailable. Unlock or configure your system keyring.') from None
+
+    def _delete_secret(self, name):
+        try:
+            keyring.delete_password(self.service, name)
+        except PasswordDeleteError:
+            return
+        except KeyringError:
+            raise SecretStoreError('OS keychain is unavailable. Unlock or configure your system keyring.') from None
+
+    def get(self, key, default=None, include_secrets=True):
         with self.db() as db:
             row = db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
-            return json.loads(row[0]) if row else default
+            if not row:
+                return default
+            value = json.loads(row[0])
+            fields = SECRET_FIELDS.get(key)
+            if isinstance(value, dict) and fields:
+                legacy = {field: value.pop(field) for field in fields if field in value}
+                if legacy:
+                    for field, secret in legacy.items():
+                        if isinstance(secret, str) and secret:
+                            self._set_secret(f'{key}:{field}', secret)
+                    db.execute('INSERT OR REPLACE INTO settings VALUES (?, ?)', (key, json.dumps(value)))
+                if include_secrets:
+                    for field in fields:
+                        secret = self._get_secret(f'{key}:{field}')
+                        if secret is not None:
+                            value[field] = secret
+            return value
 
     def set(self, key, value):
+        fields = SECRET_FIELDS.get(key)
+        stored = value
+        if fields:
+            if value is None:
+                for field in fields:
+                    self._delete_secret(f'{key}:{field}')
+            elif isinstance(value, dict):
+                stored = {k: v for k, v in value.items() if k not in fields}
+                for field in fields:
+                    secret = value.get(field)
+                    self._set_secret(f'{key}:{field}', secret if isinstance(secret, str) and secret else None)
         with self.db() as db:
-            db.execute('INSERT OR REPLACE INTO settings VALUES (?, ?)', (key, json.dumps(value)))
+            db.execute('INSERT OR REPLACE INTO settings VALUES (?, ?)', (key, json.dumps(stored)))

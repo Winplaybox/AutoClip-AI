@@ -91,7 +91,7 @@ class Scheduler:
 
     def enqueue(self, batch, entries):
         settings = self.store.get('schedule', DEFAULT)
-        accounts = {p: self.store.get('account:'+p) for p in PLATFORMS}
+        accounts = {p: self.store.get('account:'+p, include_secrets=False) for p in PLATFORMS}
         now = int(time.time())
         with self.store.db() as db:
             db.execute('BEGIN IMMEDIATE')

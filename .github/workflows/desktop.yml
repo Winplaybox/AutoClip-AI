@@ -75,6 +75,7 @@ jobs:
             --paths desktop/engine \
             --collect-all yt_dlp --collect-all faster_whisper --collect-all ctranslate2 \
             --collect-all streamlink --collect-submodules uvicorn \
+            --collect-submodules keyring --copy-metadata keyring \
             --add-data "desktop/engine/index.html:." --add-data "desktop/engine/mobile.html:." \
             --add-data "desktop/engine/admin.html:." --add-data "desktop/engine/admin.js:." --add-data "desktop/engine/admin.css:." \
             --collect-data tzdata \

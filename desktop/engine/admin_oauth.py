@@ -12,6 +12,7 @@ LOOPBACK = 'http://127.0.0.1:8770/admin/oauth'
 RELAY = 'https://winplaybox.github.io/AutoClip-AI/oauth'
 GRAPH = 'https://graph.facebook.com/v27.0'
 GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token'
+GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke'
 class OAuthError(ValueError):
     pass
 
@@ -26,6 +27,14 @@ def request(method, url, **kwargs):
         if isinstance(error, OAuthError):
             raise
         raise OAuthError('Could not read the provider response. Try again.') from None
+
+
+def revoke_request(method, url, **kwargs):
+    try:
+        response = httpx.request(method, url, timeout=15, follow_redirects=False, **kwargs)
+        return response.is_success
+    except httpx.HTTPError:
+        return False
 
 
 def bearer(token):
@@ -149,7 +158,8 @@ class Connections:
             for page in pages.get('data', []):
                 if not page.get('access_token') or not {'CREATE_CONTENT', 'MANAGE'}.intersection(page.get('tasks', [])):
                     continue
-                auth = {'token': page['access_token'], 'page': page['id'], 'client_id': config['meta_id']}
+                auth = {'token': page['access_token'], 'user_token': long['access_token'],
+                        'page': page['id'], 'client_id': config['meta_id']}
                 choices.append(dict(auth, platform='facebook', id=page['id'], name=page['name']))
                 if ig := page.get('instagram_business_account'):
                     choices.append(dict(auth, platform='instagram', id=ig['id'], name=ig.get('username') or page['name']))
@@ -160,3 +170,29 @@ class Connections:
         if not choices:
             raise OAuthError('No Pages with content access were granted.')
         return choices
+
+    def disconnect(self, platform):
+        account = self.store.get('account:' + platform)
+        self.store.set('account:' + platform, None)
+        if not account:
+            return {'revoked': False, 'shared': False}
+        if platform == 'youtube':
+            refresh = account.get('refresh')
+            if not refresh:
+                return {'revoked': False, 'shared': False}
+            return {'revoked': revoke_request('POST', GOOGLE_REVOKE, data={'token': refresh}), 'shared': False}
+        if platform in ('facebook', 'instagram'):
+            other = 'instagram' if platform == 'facebook' else 'facebook'
+            other_account = self.store.get('account:' + other)
+            revoke_token = account.get('user_token') or account.get('token')
+            if not revoke_token:
+                return {'revoked': False, 'shared': False}
+            if other_account and (
+                (account.get('user_token') and other_account.get('user_token') == account.get('user_token'))
+                or (account.get('token') and other_account.get('token') == account.get('token'))
+                or (account.get('client_id') and other_account.get('client_id') == account.get('client_id'))
+            ):
+                return {'revoked': False, 'shared': True}
+            revoked = revoke_request('DELETE', GRAPH + '/me/permissions', headers=bearer(revoke_token))
+            return {'revoked': revoked, 'shared': False}
+        return {'revoked': False, 'shared': False}
