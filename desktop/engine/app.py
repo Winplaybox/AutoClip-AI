@@ -71,7 +71,11 @@ def about():
   try:lic=c.read_text(encoding='utf-8');break
   except OSError:pass
  import html as _h
- return HTMLResponse('<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Licences</title><style>a{display:inline-flex;align-items:center;min-height:40px}pre{overflow-wrap:anywhere}</style><body style="font:15px system-ui;max-width:720px;margin:40px auto;padding:0 18px"><h1>AutoClip Desktop</h1><p>By <a href="https://winplaybox.in">WinPlayBox</a>. The clip engine is based on the MIT-licensed NeonClipping project by Ajay K Meena, used under the licence below. Also uses yt-dlp, FFmpeg, faster-whisper, OpenCV and other open-source software.</p><pre style="white-space:pre-wrap;background:#f4f4f5;padding:14px;border-radius:12px">'+_h.escape(lic or 'MIT licence text: see the NEONCLIPPING-LICENSE file shipped with this app.')+'</pre><p><a href="/">Back</a></p>')
+ return HTMLResponse('<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Licences</title>'
+                     '<link rel="stylesheet" href="/assets/style.css?v=20261120-vision1"><link rel="stylesheet" href="/assets/ovd.css?v=3"><script src="/assets/theme.js"></script>'
+                     '<body><main class="utility"><section class="panel"><h1>AutoClip Desktop</h1><p>By <a href="https://winplaybox.in">WinPlayBox</a>. '
+                     'The clip engine is based on the MIT-licensed NeonClipping project by Ajay K Meena, used under the licence below. Also uses yt-dlp, FFmpeg, faster-whisper, OpenCV and other open-source software.</p>'
+                     '<pre>'+_h.escape(lic or 'MIT licence text: see the NEONCLIPPING-LICENSE file shipped with this app.')+'</pre><p><a href="/">Back</a></p></section></main></body></html>')
 @app.get('/text/{id}/{kind}')
 def text_file(id:str,kind:str):
  if not id.isalnum() or kind not in ('srt','ass','vtt'):raise HTTPException(404)

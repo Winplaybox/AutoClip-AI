@@ -4,11 +4,12 @@
   max-height: calc(100% - 24px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: clamp(14px, 4vw, 24px);
+  padding: clamp(16px, 4vw, 26px);
   color: var(--text, var(--white));
-  background: var(--bg);
+  background: var(--surface, var(--panel));
   border: 1px solid var(--border, var(--line));
-  border-radius: 14px;
+  border-radius: 18px;
+  box-shadow: 0 16px 52px #080a2452;
   overflow-wrap: anywhere;
 }
 .feedback-dialog::backdrop { background: #0009; }
@@ -16,26 +17,32 @@ body:has(.feedback-dialog[open]) { overflow: hidden; }
 .feedback-dialog header, .feedback-actions {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
 }
-.feedback-dialog header { position: static; margin: 0; padding: 0; border: 0; }
-.feedback-dialog h2 { margin: 0; }
-.feedback-dialog p { margin: 12px 0; }
-.feedback-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.feedback-dialog header { position: static; margin: 0; padding: 0; border: 0; flex-wrap: nowrap; }
+.feedback-dialog h2 { margin: 0; font-size: clamp(22px, 4vw, 28px); }
+.feedback-dialog p { margin: 12px 0 16px; color: var(--text-muted, var(--muted)); font-size: 14px; }
+.feedback-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
 .feedback-wide { grid-column: 1 / -1; }
 .feedback-bug { display: grid; gap: 12px; }
 .feedback-dialog [hidden] { display: none !important; }
-.feedback-fields label { display: grid; gap: 4px; min-width: 0; font-weight: 600; }
+.feedback-fields label { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
 .feedback-fields input, .feedback-fields select, .feedback-fields textarea {
-  box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; margin: 0; padding: 8px;
-  color: inherit; background: var(--surface, var(--panel)); border: 1px solid var(--border, var(--line));
-  border-radius: 8px; font: inherit;
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 9px 12px;
+  color: var(--text, var(--white)); background: var(--bg); border: 1px solid var(--border, var(--line));
+  border-radius: 10px; font: inherit; font-weight: 400; font-size: 15px;
 }
 .feedback-fields textarea { resize: vertical; }
 .feedback-dialog button, .feedback-actions a, .feedback-result a, [data-feedback] {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px;
+  display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
 }
 .feedback-dialog button, [data-feedback] {
-  padding: 6px 12px; border-radius: 8px; color: inherit; background: var(--surface, var(--panel));
-  border: 1px solid var(--border, var(--line)); font: inherit; cursor: pointer;
+  padding: 8px 14px; border-radius: 10px; color: inherit; background: var(--bg);
+  border: 1px solid var(--border, var(--line)); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
 }
+.feedback-dialog [data-close] { flex: none; }
+.feedback-dialog .feedback-actions { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border, var(--line)); font-size: 14px; }
+.feedback-dialog .feedback-actions button[type=submit] { background: var(--accent, var(--primary)) !important; color: var(--on-accent, var(--on-primary)) !important; }
+.feedback-result:empty { display: none; }
+.feedback-dialog .feedback-result:not(:empty) { padding: 10px 12px; border: 1px solid var(--border, var(--line)); border-radius: 10px; background: var(--accent-soft, var(--accent-bg)); }
+.feedback-dialog .feedback-result a { color: var(--accent, var(--primary)); text-decoration: underline; font-weight: 700; }
 .feedback-dialog button:disabled { opacity: .65; cursor: wait; }
 @media (max-width: 480px) { .feedback-fields { grid-template-columns: minmax(0, 1fr); } }
