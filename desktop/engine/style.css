@@ -11,7 +11,7 @@
 .preset-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}.preset-row b{margin-right:4px}
 .chip{background:#1f1829;border:1px solid var(--line);color:var(--white);border-radius:999px;padding:7px 14px;cursor:pointer}.chip.on{background:var(--pink);border-color:var(--pink);color:#0b0912}
 
-/* ---- NeonClipping hero: Vice-City sunset ---- */
+/* ---- AutoClip hero ---- */
 main>header{position:relative;overflow:hidden;border-radius:22px;padding:34px 34px 120px;margin-bottom:22px;
  background:radial-gradient(circle at 78% 112%,#ffd45a 0 11%,#ff8a3d 11% 20%,transparent 20.5%),
  linear-gradient(180deg,#1a0636 0%,#4b0f6e 38%,#b3216f 72%,#ff6a4d 100%);border:1px solid #5b2a7a;box-shadow:0 0 60px #ff4ba522}
@@ -27,7 +27,6 @@ main>header h1{text-shadow:0 4px 30px #ff4ba5aa}
 
 .social{display:flex;gap:10px;flex-wrap:wrap}.social a{border-radius:999px;padding:8px 16px;font-weight:700;font-size:13px;text-decoration:none;border:1px solid #ffffff55;color:#fff;background:#0b09128c;backdrop-filter:blur(6px)}
 .social a.gh{background:#fff;color:#0b0912;border-color:#fff}.social a.ig{background:linear-gradient(90deg,#ff4ba5,#ff8a3d);border-color:transparent}.social a:hover{transform:translateY(-2px)}
-.star-ask{margin-top:10px;padding:12px 16px;border-radius:12px;background:#1f1829;border:1px solid var(--line)}.star-ask a{color:var(--lime);font-weight:700}
 
 .controls .toggle{display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-size:13px;font-weight:600}
 

@@ -1,6 +1,6 @@
 """Live clipping: record a live stream while it is on, watch chat speed, and cut a clip around every chat spike.
 
-Pattern used by the live clippers (heistclips, Claude Clipper, stream-clipper): chat velocity in 10 s buckets against a
+Chat velocity is measured in 10 s buckets against a
 5-minute baseline, clip window BACKDATED from the spike because chat reacts after the moment, ready about a minute later.
 Chat is read anonymously (Twitch IRC, no login; YouTube Live via pytchat). Recording uses Streamlink.
 """

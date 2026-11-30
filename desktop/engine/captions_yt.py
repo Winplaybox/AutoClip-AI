@@ -1,5 +1,5 @@
 """YouTube's own word-timed transcript (json3 auto-captions): no speech model, ~1 s for a 3-hour video.
-Same idea PeakCut uses for YouTube links. Returns [{'start','end','text'}] in absolute seconds, or None."""
+Returns [{'start','end','text'}] in absolute seconds, or None."""
 import json, re, urllib.request
 
 def from_info(info):

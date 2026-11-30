@@ -2,9 +2,7 @@
 
 The full AutoClip engine on your own PC: no upload, **no limits** on video length or number of videos.
 
-Based on the MIT-licensed [NeonClipping](https://github.com/iamajmeena/neonclipping) by Ajay K Meena
-(licence kept in `NEONCLIPPING-LICENSE`), extended with: your-own-AI-key support (Gemini, OpenAI, Groq, OpenRouter,
-Anthropic), a hardened local server, and downloadable packages for Windows, macOS and Linux.
+AutoClip supports optional AI keys (Gemini, OpenAI, Groq, OpenRouter, Anthropic) and runs on Windows, macOS and Linux. See the [desktop licence notices](LICENSE).
 
 ## Download and run
 

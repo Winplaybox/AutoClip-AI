@@ -21,6 +21,7 @@ class Bundles(unittest.TestCase):
                 self.assertEqual(archive.read(media),b'original compressed video bytes')
                 self.assertIn('clips.txt',archive.namelist());self.assertIn('clips.json',archive.namelist())
                 self.assertNotIn(str(root),archive.read('clips.json').decode())
+                self.assertEqual(json.loads(archive.read('clips.json'))['app'],'AutoClip')
                 self.assertNotIn(':',media)
 
     def test_missing_media_and_bad_selection_are_rejected(self):
