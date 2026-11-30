@@ -5,6 +5,7 @@ import re
 
 VERSION = '1.0.0'
 ORIGINS = re.compile(r'^https://(winplaybox\.github\.io|([a-z0-9-]+\.)?winplaybox\.in)$')
+DEV_PING_ORIGINS = ('http://127.0.0.1:5500', 'http://localhost:5500')
 HOSTS = re.compile(r'^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$')
 
 
@@ -21,7 +22,7 @@ class Guard(BaseHTTPMiddleware):
         origin = request.headers.get('origin', '')
         if request.url.path == '/ping':
             h = {'Cache-Control': 'no-store'}
-            if ORIGINS.match(origin):
+            if ORIGINS.match(origin) or origin in DEV_PING_ORIGINS:
                 h.update({'Access-Control-Allow-Origin': origin, 'Vary': 'Origin',
                           'Access-Control-Allow-Private-Network': 'true'})
             if request.method == 'OPTIONS':
