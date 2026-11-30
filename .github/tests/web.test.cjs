@@ -315,11 +315,11 @@ test("the next Desktop offer hides the previous update success but still shows f
   assert.match(status.textContent, /The update failed/);
 });
 
-test("Make clips refreshes the sidebar count without opening My clips", async () => {
+function desktopElements() {
   function element() {
     return {
-      children: [], dataset: {}, style: {}, value: "", classList: { toggle() {} },
-      setAttribute() {}, addEventListener() {}, querySelector: () => null,
+      children: [], dataset: {}, style: {}, listeners: {}, value: "", classList: { toggle() {} },
+      setAttribute() {}, addEventListener(type, listener) { this.listeners[type] = listener; }, querySelector: () => null,
       getContext() { return { canvas: this }; },
       append(...children) { this.children.push(...children); },
       replaceChildren(...children) { this.children = children; },
@@ -327,6 +327,25 @@ test("Make clips refreshes the sidebar count without opening My clips", async ()
   }
   const nodes = {};
   const getElementById = id => nodes[id] ||= element();
+  return { nodes, document: { createElement: element, getElementById, querySelectorAll: () => [] } };
+}
+
+test("The caption height readout follows the slider without changing its export value", () => {
+  const { nodes, document } = desktopElements();
+  const context = vm.createContext({
+    document, window: {}, fetch: async () => ({ ok: true, json: async () => [] }),
+    requestAnimationFrame() {}, setInterval() {}, localStorage: { getItem: () => null },
+  });
+  vm.runInContext(fs.readFileSync("desktop/engine/app.js", "utf8"), context);
+  nodes["caption-y"].value = "1700";
+  nodes["caption-y"].listeners.input();
+  assert.equal(nodes["caption-y-value"].textContent, "1700 px");
+  assert.equal(vm.runInContext("captionOutput().caption_y", context), 1700);
+});
+
+test("Make clips refreshes the sidebar count without opening My clips", async () => {
+  const { nodes, document } = desktopElements();
+  const { getElementById } = document;
   getElementById("library-view").hidden = true;
   getElementById("url").value = "https://www.youtube.com/watch?v=example";
   const calls = [];
@@ -348,7 +367,7 @@ test("Make clips refreshes the sidebar count without opening My clips", async ()
     return { ok: true, json: async () => value };
   }
   vm.runInNewContext(fs.readFileSync("desktop/engine/app.js", "utf8"), {
-    document: { createElement: element, getElementById, querySelectorAll: () => [] },
+    document,
     window: {}, fetch, requestAnimationFrame() {}, setInterval() {},
     localStorage: { getItem: () => null },
   });

@@ -55,8 +55,8 @@
     setRange('st-padding', 'st-padding-o', s.padding || 0); setRange('st-radius', 'st-radius-o', s.radius || 0);
     setRange('st-bg-dim', 'st-dim-o', Math.round((s.bg_dim === undefined ? .25 : s.bg_dim) * 100));
     assets.bg_image = s.bg_image || ''; assets.watermark_image = s.watermark_image || ''; assets.music = s.music || '';
-    $('st-bg-name').textContent = assets.bg_image ? 'image set' : ''; $('st-wm-name').textContent = assets.watermark_image ? 'logo set' : 'no logo';
-    $('st-music-name').textContent = assets.music ? 'music set' : 'no music';
+    $('st-bg-name').textContent = assets.bg_image ? 'Image set' : 'No image'; $('st-wm-name').textContent = assets.watermark_image ? 'Logo set' : 'No logo';
+    $('st-music-name').textContent = assets.music ? 'Music set' : 'No music';
     $('st-wm-pos').value = s.watermark_pos || 'tr'; setRange('st-wm-size', 'st-wm-size-o', s.watermark_size || 16);
     setRange('st-wm-opacity', 'st-wm-op-o', Math.round((s.watermark_opacity === undefined ? .85 : s.watermark_opacity) * 100));
     $('st-credit').value = s.credit || ''; $('st-outro').value = s.outro_text || ''; $('st-outro-sec').value = s.outro_seconds || 3;
@@ -107,9 +107,11 @@
       label.append(input);panel.append(label);
     }
     const label=document.createElement('label');label.textContent='Saved caption profile';const profiles=document.createElement('select');profiles.id='brand-profiles';label.append(profiles);panel.append(label);
-    const name=document.createElement('input');name.placeholder='New profile name';name.setAttribute('aria-label','Caption profile name');panel.append(name);
-    const save=document.createElement('button');save.textContent='Save caption profile';panel.append(save);
-    const reset=document.createElement('button');reset.textContent='Use style defaults';reset.onclick=()=>{for(const key of BRAND_KEYS)$('brand-'+key).value='';status('Caption appearance reset. Apply or export to update the video.');};panel.append(reset);
+    const profileName=document.createElement('label');profileName.textContent='New profile name';profileName.className='profile-name';
+    const name=document.createElement('input');name.placeholder='e.g. Highlights';profileName.append(name);panel.append(profileName);
+    const actions=document.createElement('div');actions.className='profile-actions';
+    const save=document.createElement('button');save.textContent='Save caption profile';actions.append(save);
+    const reset=document.createElement('button');reset.textContent='Use style defaults';reset.onclick=()=>{for(const key of BRAND_KEYS)$('brand-'+key).value='';status('Caption appearance reset. Apply or export to update the video.');};actions.append(reset);panel.append(actions);
     (lang.closest('label')||lang).parentNode.append(panel);
     let stored={};async function refresh(){const data=await request('/brands');stored=data.profiles;profiles.replaceChildren(new Option('Choose a profile',''));for(const key of Object.keys(stored))profiles.add(new Option(key,key));}
     profiles.onchange=()=>{const config=stored[profiles.value];if(config){for(const key of BRAND_KEYS)$('brand-'+key).value=config[key]??'';name.value=profiles.value;status('Caption profile loaded. Apply or export to update the video.');}};
@@ -123,7 +125,7 @@
       '<option value="pop_in_line">Pop-in line</option><option value="one_by_one">One by one</option><option value="build_up">Build up</option><option value="full_line">Full line</option></select>';
     anchor.parentNode.insertBefore(sel, anchor.nextSibling);
     const up = document.createElement('label');
-    up.className = 'upload'; up.innerHTML = '↑ Import .srt / .ass / .vtt<input id="srt-file" type="file" accept=".srt,.ass,.ssa,.vtt" hidden>';
+    up.className = 'file-field'; up.innerHTML = '<span class="field-title">Subtitle file</span><span class="file-button">Import .srt / .ass / .vtt</span><input id="srt-file" type="file" accept=".srt,.ass,.ssa,.vtt">';
     sel.parentNode.insertBefore(up, sel.nextSibling);const basis=document.createElement('label');basis.textContent='Imported subtitle timing';const basisSelect=document.createElement('select');basisSelect.id='caption-basis';basisSelect.innerHTML='<option value=clip>Relative to this clip</option><option value=source>Full-source timestamps</option>';basis.append(basisSelect);up.after(basis);
     async function importText(text,name){
       const absolute=$('caption-basis')?.value==='source';const j=await request('/captions/parse',{text,start:absolute?(Number($('start').value)||0):0,end:absolute?Number($('end').value):(Number($('end').value)-Number($('start').value))});
@@ -146,7 +148,7 @@
   const row = document.querySelector('.preset-row');
   if (row && !$('find-cam')) {
     const b = document.createElement('button');
-    b.className = 'chip'; b.id = 'find-cam'; b.textContent = '🔎 Find my facecam';
+    b.className = 'chip'; b.id = 'find-cam'; b.innerHTML = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5"/></svg> Find my facecam';
     const none = row.querySelector('[data-preset=none]');
     row.insertBefore(b, none || null);
     const lab = document.createElement('label');
@@ -215,7 +217,7 @@
     $('lv-hook').addEventListener('change', () => { $('lv-hook-wrap').hidden = $('lv-hook').value !== 'custom'; });
     const hype = document.createElement('div');
     hype.className = 'hype';
-    hype.innerHTML = '<div class="hype-top"><b>🔥 Chat hype</b><span id="lv-hype-label" class="muted">waiting…</span></div><div class="meter"><i id="lv-hype-bar"></i></div><small class="muted" id="lv-hype-info"></small>';
+    hype.innerHTML = '<div class="hype-top"><b>Chat hype</b><span id="lv-hype-label" class="muted">waiting…</span></div><div class="meter"><i id="lv-hype-bar"></i></div><small class="muted" id="lv-hype-info"></small>';
     liveBox.insertBefore(hype, liveBox.firstChild);
     const phoneBox = document.createElement('div');
     phoneBox.className = 'import-note'; phoneBox.id = 'phone-box'; phoneBox.textContent = 'Phone access: checking…';
@@ -238,10 +240,10 @@
       try {
         const p = await baseRequest('/phone/status');
         if (!p.enabled) {
-          phoneBox.innerHTML = '📱 <b>Phone access is off.</b> To control live clipping and watch clips on your phone, close AutoClip and start <b>AutoClipDesktop.exe --phone</b> (or the Phone access shortcut). Windows may ask once to allow it on private networks: choose Allow.';
+          phoneBox.innerHTML = '<b>Phone access is off.</b> To control live clipping and watch clips on your phone, close AutoClip and start <b>AutoClipDesktop.exe --phone</b> (or the Phone access shortcut). Windows may ask once to allow it on private networks: choose Allow.';
         } else {
           const urls = p.urls.length ? p.urls.map(u => '<b>' + u + '</b>').join(' or ') : '(no Wi-Fi address found)';
-          phoneBox.innerHTML = '📱 <b>Phone access is on.</b> On a phone connected to the same Wi-Fi open ' + urls + ' and enter the PIN <b style="color:var(--lime);font-size:18px;letter-spacing:.1em">' + p.pin + '</b> <button class="secondary" id="phone-newpin" style="margin-left:8px;padding:4px 10px">New PIN</button>' +
+          phoneBox.innerHTML = '<b>Phone access is on.</b> On a phone connected to the same Wi-Fi open ' + urls + ' and enter the PIN <b style="color:var(--lime);font-size:18px;letter-spacing:.1em">' + p.pin + '</b> <button class="secondary" id="phone-newpin" style="margin-left:8px;padding:4px 10px">New PIN</button>' +
             '<br><span class="muted">Only people on your Wi-Fi who know the PIN can open it. Uploads and file tools stay on this PC.</span>';
           $('phone-newpin').onclick = async () => { await baseRequest('/phone/newpin', {}); loadPhone(); };
         }
@@ -270,7 +272,7 @@
   const endBox = $('end');
   if (endBox && endBox.parentNode && !$('kbd-hint')) {
     const h = document.createElement('div'); h.id = 'kbd-hint'; h.className = 'muted'; h.textContent = 'Shortcuts: I = set start here · O = set end here · Space = play / pause';
-    (endBox.closest('.controls') || endBox.parentNode).appendChild(h);
+    endBox.closest('.range-row').appendChild(h);
   }
 
   // ---- AI parts
