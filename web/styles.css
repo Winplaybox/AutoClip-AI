@@ -59,6 +59,9 @@ h2 { font-size: clamp(25px, 4vw, 34px); line-height: 1.15; }
 .steps { margin: 12px 0; padding-left: 24px; }
 .steps li { padding: 3px 0; }
 footer { margin-top: 28px; border-top: 1px solid var(--border); padding: 15px 0 24px; color: var(--muted); font-size: 14px; }
+.brand, .connection-copy a, footer a { display: inline-flex; align-items: center; min-height: 40px; }
+footer [data-feedback] { margin: 4px 0 4px 10px; }
+main, footer, .connection-copy { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 660px) {
   .downloads { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero { padding-top: 36px; }
@@ -66,5 +69,12 @@ footer { margin-top: 28px; border-top: 1px solid var(--border); padding: 15px 0 
   nav { gap: 10px; }
 }
 @media (max-width: 360px) {
-  nav a:last-child { display: none; }
+  .top { flex-wrap: wrap; }
+  .theme { margin-left: auto; }
+  nav { order: 1; margin-left: 0; flex-basis: 100%; }
+}
+@media (max-width: 440px) {
+  .connection { flex-wrap: wrap; }
+  .connection-copy { flex: 1 1 75%; }
+  .connection .button { margin-left: 21px; }
 }

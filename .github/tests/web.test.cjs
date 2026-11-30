@@ -72,9 +72,19 @@ test("the download page only pings Desktop and gives a manual local link when de
   assert.equal(nodes["#downloadDesktop"].hidden, false);
   assert.deepEqual(downloads.map(link => link.classes.has("highlighted")), [true, false, false, false]);
   const html = fs.readFileSync("web/index.html", "utf8");
-  assert.match(html, /connect-src http:\/\/127\.0\.0\.1:8770;/);
+  assert.match(html, /connect-src http:\/\/127\.0\.0\.1:8770 https:\/\/api\.winplaybox\.in;/);
   assert.match(html, /id="openFallback" href="http:\/\/127\.0\.0\.1:8770\/"/);
-  assert.doesNotMatch(html, /<form\b|type="file"|api\.winplaybox\.in/);
+  assert.doesNotMatch(html, /<form\b|type="file"|\/api\/autoclip\/jobs/);
+});
+
+test("only the feedback form can send a report to the hosted API", () => {
+  const html = fs.readFileSync("web/index.html", "utf8");
+  const desktop = fs.readFileSync("desktop/engine/index.html", "utf8");
+  const script = fs.readFileSync("web/feedback.js", "utf8");
+  assert.match(html, /src="feedback\.js" data-endpoint="https:\/\/api\.winplaybox\.in\/api\/autoclip\/feedback"/);
+  assert.match(desktop, /src="\/feedback-assets\/feedback\.js" data-endpoint="\/product-feedback"/);
+  assert.match(script, /public GitHub issues/);
+  assert.doesNotMatch(script, /type="file"|\/api\/autoclip\/jobs/);
 });
 
 test("a valid Desktop ping switches the primary action to the local app", async () => {
