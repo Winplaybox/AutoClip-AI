@@ -42,6 +42,34 @@
   const result = dialog.querySelector(".feedback-result");
   const bug = dialog.querySelector(".feedback-bug");
   const bugFields = ["steps", "expected", "actual"];
+  function githubDraft(data) {
+    const url = new URL("https://github.com/Winplaybox/AutoClip-AI/issues/new");
+    url.searchParams.set("labels", "feedback");
+    url.searchParams.set("title", data.title);
+    const sections = [
+      ["type", "Type"], ["os", "Operating system"], ["version", "App version"],
+      ["email", "Public contact email"], ["description", "Description"],
+      ...(data.type === "bug" ? [["steps", "Steps to reproduce"],
+        ["expected", "Expected behavior"], ["actual", "Actual behavior"]] : []),
+    ];
+    const body = sections.filter(([key]) => data[key]).map(([key, heading]) =>
+      `### ${heading}\n\n${data[key].split(/\r?\n/).map(line => "    " + line).join("\n")}`).join("\n\n");
+    const maxUrlLength = 7000;
+    url.searchParams.set("body", body);
+    if (url.href.length > maxUrlLength) {
+      const characters = Array.from(body);
+      const truncated = length => characters.slice(0, length).join("") + "\n\n[Draft truncated]";
+      let low = 0, high = characters.length;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        url.searchParams.set("body", truncated(mid));
+        if (url.href.length <= maxUrlLength) low = mid;
+        else high = mid - 1;
+      }
+      url.searchParams.set("body", truncated(low));
+    }
+    return url.href;
+  }
   function updateType() {
     const isBug = fields.type.value === "bug";
     bug.hidden = !isBug;
@@ -84,9 +112,9 @@
     try {
       const response = await fetch(endpoint, { method: "POST", credentials: "omit", redirect: "error",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), signal: AbortSignal.timeout(20000) });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(typeof payload.error === "string" ? payload.error : "Feedback is temporarily unavailable.");
-      if (!/^https:\/\/github\.com\/Winplaybox\/AutoClip-AI\/issues\/[1-9]\d*$/.test(payload.url)) throw new Error("Could not confirm an issue URL.");
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Feedback is temporarily unavailable.");
+      if (!/^https:\/\/github\.com\/Winplaybox\/AutoClip-AI\/issues\/[1-9]\d*$/.test(payload?.url)) throw new Error("Could not confirm an issue URL.");
       const issue = document.createElement("a");
       issue.href = payload.url;
       issue.target = "_blank";
@@ -97,8 +125,14 @@
       autofill();
       updateType();
     } catch (error) {
-      result.textContent = error.name === "TypeError" || error.name === "TimeoutError"
+      const message = error.name === "TypeError" || error.name === "TimeoutError"
         ? "Could not confirm submission. Check GitHub issues before trying again." : error.message;
+      const fallback = document.createElement("a");
+      fallback.href = githubDraft(data);
+      fallback.target = "_blank";
+      fallback.rel = "noopener noreferrer";
+      fallback.textContent = "Open on GitHub instead";
+      result.replaceChildren(message + " ", fallback);
     } finally {
       submit.disabled = false;
     }
