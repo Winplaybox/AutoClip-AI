@@ -64,6 +64,10 @@ def test_brand_has_no_neonclipping_in_ui():
 def test_about_shows_licence():
     r = c.get('/about')
     assert r.status_code == 200 and 'MIT' in r.text and 'Ajay K Meena' in r.text
+    assert 'Instrument Sans Project Authors' in r.text and 'Bricolage Grotesque Project Authors' in r.text
+    assert 'SIL OPEN FONT LICENSE Version 1.1' in r.text and 'Shiqi Yu' in r.text
+    script = c.get('/assets/app.js').text
+    assert 'iamajmeena' not in script and 'star-ask' not in script
 
 
 def test_donate_accepts_only_live_dodo_links(monkeypatch, tmp_path):

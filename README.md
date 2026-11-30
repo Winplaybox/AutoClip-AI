@@ -34,7 +34,3 @@ To preview the download page locally:
 cd web && python -m http.server 5500 --bind 127.0.0.1
 # open http://127.0.0.1:5500/
 ```
-
-## Credits
-
-Product idea inspired by [PeakCut](https://github.com/haziqahmedqasmi/PeakCut) (MIT). Code here is original.

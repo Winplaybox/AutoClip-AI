@@ -11,7 +11,7 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 
 ## What is signed
 Only binaries built from this repository's source. Third-party components (yt-dlp, FFmpeg downloaded at first run,
-faster-whisper, the NeonClipping engine, MIT) are listed in `desktop/NEONCLIPPING-LICENSE` and the dependency files.
+faster-whisper, the NeonClipping engine, MIT) are listed in `desktop/LICENSE` and the dependency files.
 
 ## Privacy
 See [PRIVACY.md](PRIVACY.md). AutoClip Desktop processes videos on your own computer. It does not upload your videos.

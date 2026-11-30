@@ -67,15 +67,15 @@ def fonts(name:str):
 @app.get('/about')
 def about():
  lic=''
- for c in (ROOT/'NEONCLIPPING-LICENSE',ROOT.parent/'NEONCLIPPING-LICENSE',ROOT/'LICENSE.neonclipping'):
+ for c in (ROOT/'LICENSE',ROOT.parent/'LICENSE'):
   try:lic=c.read_text(encoding='utf-8');break
   except OSError:pass
  import html as _h
  return HTMLResponse('<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Licences</title>'
                      '<link rel="stylesheet" href="/assets/style.css?v=20261120-vision1"><link rel="stylesheet" href="/assets/ovd.css?v=3"><script src="/assets/theme.js"></script>'
                      '<body><main class="utility"><section class="panel"><h1>AutoClip Desktop</h1><p>By <a href="https://winplaybox.in">WinPlayBox</a>. '
-                     'The clip engine is based on the MIT-licensed NeonClipping project by Ajay K Meena, used under the licence below. Also uses yt-dlp, FFmpeg, faster-whisper, OpenCV and other open-source software.</p>'
-                     '<pre>'+_h.escape(lic or 'MIT licence text: see the NEONCLIPPING-LICENSE file shipped with this app.')+'</pre><p><a href="/">Back</a></p></section></main></body></html>')
+                     'Open-source licence notices for components distributed with AutoClip Desktop.</p>'
+                     '<pre>'+_h.escape(lic or 'See the LICENSE file shipped with this app.')+'</pre><p><a href="/">Back</a></p></section></main></body></html>')
 @app.get('/text/{id}/{kind}')
 def text_file(id:str,kind:str):
  if not id.isalnum() or kind not in ('srt','ass','vtt'):raise HTTPException(404)
@@ -232,7 +232,7 @@ def _clamp_caption_y(value):
 
 @app.post('/make')
 def make(b:dict):
- """One click. Short video: download, smart highlights, export. Long video (PeakCut-style): download AUDIO only, pick moments from
+ """One click. Short video: download, smart highlights, export. Long video: download AUDIO only, pick moments from
  audio + transcript, then fetch just those video sections. Clips stream into state[job]['clips']."""
  url,src0=app.neon['new_source'](b);save=app.neon['save']
  try:

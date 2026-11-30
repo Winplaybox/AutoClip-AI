@@ -79,7 +79,7 @@ jobs:
             --add-data "desktop/engine/app.js:." --add-data "desktop/engine/extras.js:." \
             --add-data "desktop/engine/transcripts.js:." --add-data "desktop/engine/vision.js:." \
             --add-data "desktop/engine/style.css:." --add-data "desktop/engine/ovd.css:." --add-data "desktop/engine/ovd.js:." \
-            --add-data "desktop/engine/theme.js:." --add-data "desktop/engine/update.js:." --add-data "desktop/engine/donate.json:." --add-data "desktop/NEONCLIPPING-LICENSE:." \
+            --add-data "desktop/engine/theme.js:." --add-data "desktop/engine/update.js:." --add-data "desktop/engine/donate.json:." --add-data "desktop/LICENSE:." \
             --add-data "web/feedback.js:." --add-data "web/feedback.css:." \
             --add-data "desktop/engine/fonts:fonts" --add-data "desktop/engine/models:models" \
             desktop/autoclip_desktop.py
@@ -90,6 +90,9 @@ jobs:
         env:
           EXPECTED_AUTOCLIP_VERSION: ${{ needs.test.outputs.version }}
         run: python desktop/smoke_app.py dist/AutoClipDesktop/AutoClipDesktop
+
+      - name: Include licence notices alongside the executable
+        run: cp desktop/LICENSE dist/AutoClipDesktop/LICENSE
 
       - name: Archive
         working-directory: dist

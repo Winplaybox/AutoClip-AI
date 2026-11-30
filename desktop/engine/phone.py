@@ -1,11 +1,11 @@
 from atomicfile import write_text_atomic
-"""Phone remote: use NeonClipping from a phone on the same Wi-Fi.
+"""Phone remote: use AutoClip from a phone on the same Wi-Fi.
 
 The heavy work (recording, speech, rendering) always happens on the PC. The phone is a remote control and viewer:
 paste a live link, watch the chat-hype meter, press "clip the last 20 s", and play / save the clips.
 
 Safety rules (this opens the tool to your home network, so they are strict):
-  * It is OFF unless NeonClipping is started with NEONCLIPPING_LAN=1 (the "Start-NeonClipping-Phone" shortcut).
+  * It is OFF unless AutoClip is started with NEONCLIPPING_LAN=1.
     Without it the server only listens on 127.0.0.1 and nothing here is reachable.
   * Anything that is not the PC itself needs a 6-digit PIN (shown only on the PC, stored in data/phone.json). After 5 wrong
     tries an address is locked for 10 minutes. A correct PIN gives an HttpOnly cookie.
