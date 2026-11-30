@@ -14,6 +14,8 @@ from captions import transcribe, large_v3, write as write_captions, ANIMS, ascii
 import styling
 import brands
 import hooks
+import platform_packages
+from reedit import latest_file, read_record
 import aisettings
 from guard import Guard
 from product_feedback import attach_product_feedback
@@ -95,6 +97,11 @@ def library():
   except (ValueError,OSError):pass
  return sorted(records,key=lambda j:j['created'],reverse=True)
 
+@app.get('/clips/{file}/platforms')
+def clip_platforms(file:str):
+ file=latest_file(DATA,file);record=read_record(DATA,file)
+ return platform_packages.for_record(DATA,file,record)
+
 def source_range(b):
  id=str(b.get('id',''))
  if not id.isalnum() or not (DATA/(id+'.mp4')).exists():raise HTTPException(400,'Wait for source download, or upload a video.')
@@ -152,13 +159,15 @@ def export(b:dict):
  job=uuid.uuid4().hex;out=DATA/(job+'.mp4');state[job]={'status':'running','message':'Preparing export'}
  def work():
   try:
-   words=[]
+   words=[];language=b.get('language') or None
    if b.get('captions',False):
     if isinstance(b.get('words'),list):
      for word in b['words']:
       a=float(word['start']);z=float(word['end']);text=str(word['text'])[:100]
       if math.isfinite(a) and math.isfinite(z) and 0<=a<z<=end-start+.1:words.append({'start':a,'end':z,'text':text})
-    else:words=transcribe(src,start,end,DATA,lambda msg:state[job].update(message=msg),b.get('language') or None)['words']
+    else:
+     transcript=transcribe(src,start,end,DATA,lambda msg:state[job].update(message=msg),language)
+     words=transcript['words'];language=language or transcript.get('language')
    dur=end-start;g2=graph
    if plan:plan.data=DATA;plan.job=job;g2=plan.graph(graph,src,width,height,dur)
    placement=text_positions(layout,top,position,width,height);hook_y=placement['hook_y'];caption_pos=placement['caption_y'];hook_text=str(b.get('hook',''))
@@ -180,7 +189,17 @@ def export(b:dict):
     if r.returncode==0:break
    if r.returncode:raise RuntimeError(r.stderr[-900:])
    finished={'status':'done','file':job,'meta':probe(out),'encoder':encoder[1],'caption_words':len(words),'srt':f'/text/{job}/srt' if words else None}
-   (DATA/(job+'.json')).write_text(json.dumps({'source':id,'settings':{**b,'words':words},'result':finished},indent=2),encoding='utf-8')
+   state[job].update(message='Preparing platform copy…')
+   copy_words=words or b.get('words') or b.get('platform_words') or []
+   if not copy_words and not b.get('captions'):
+    try:
+     transcript=transcribe(src,start,end,DATA,language=language)
+     copy_words=transcript['words'];language=language or transcript.get('language')
+    except Exception:
+     pass
+   packages=platform_packages.generate({**b,'language':b.get('platform_language') or language},copy_words)
+   saved={k:v for k,v in b.items() if k not in ('platform_words','platform_language')}
+   (DATA/(job+'.json')).write_text(json.dumps({'source':id,'settings':{**saved,'words':words,'platform_packages':packages},'result':finished},indent=2),encoding='utf-8')
    state[job]=finished
   except Exception as e:state[job]={'status':'error','error':str(e)}
  threading.Thread(target=work,daemon=True).start();return {'job':job}
@@ -391,6 +410,7 @@ def make(b:dict):
     if b.get('credit_auto') and uploader and not body.get('credit'):body['credit']='Clip: '+uploader[:40]
     if not body['captions']:
      body['words']=[]
+     body['platform_words']=c.get('words') or []
     elif acc!='fast' or not c.get('words'):
      # local speech model: only when you ask for Accurate / Best, or the video has no YouTube captions (local files, Twitch)
      save(job,{'stage':f'Accurate captions {i+1}/{len(found)}'})
@@ -454,7 +474,8 @@ def live_render(sess,start,dur,why,chat_feature):
  feats={'chat':chat_feature,'words':excite.window_score(words,real),'llm':llm,'loud':loud}
  W=learn.load_weights(DATA);viral=min(99,round(100*learn.score(feats,W)))
  body={'id':name,'start':0,'end':real,'layout':o.get('layout','blur'),'captions':want_caps,'caption_y':o.get('caption_y',1450),'caption_style':o.get('caption_style','gta'),'language':None,'hook':hook,
-       'aspect':o.get('aspect','vertical'),'resolution':o.get('resolution',1080),'fps':o.get('fps',0),'title':title,'post_caption':title,'cam':o['cam'],'game':o['game'],'top':o.get('top',.32),'words':words,'features':feats,'weights_used':W,'creator':o.get('creator')}
+       'aspect':o.get('aspect','vertical'),'resolution':o.get('resolution',1080),'fps':o.get('fps',0),'title':title,'post_caption':title,'cam':o['cam'],'game':o['game'],'top':o.get('top',.32),'words':words,'features':feats,'weights_used':W,'creator':o.get('creator'),
+       'platform_language':lang or ('hinglish' if want_caps and res.get('language')=='hi' else None)}
  for k in styling.KEYS+brands.KEYS+hooks.KEYS:
   if o.get(k) not in (None,''):body[k]=o[k]
  lap('score')

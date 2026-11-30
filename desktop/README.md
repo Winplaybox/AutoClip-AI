@@ -6,6 +6,12 @@ Based on the MIT-licensed [NeonClipping](https://github.com/iamajmeena/neonclipp
 (licence kept in `NEONCLIPPING-LICENSE`), extended with: your-own-AI-key support (Gemini, OpenAI, Groq, OpenRouter,
 Anthropic), a hardened local server, and downloadable packages for Windows, macOS and Linux.
 
+## Platform copy
+
+Choose **Platform copy** on an exported or saved clip to copy its YouTube title, description and tags, or its Instagram and Facebook captions. The clip ZIP includes the copy in `clips.json` and as a `platforms.txt` for each clip.
+
+AutoClip uses the clip transcript when available. It can transcribe locally for post copy even if you turn off on-video subtitles. A configured AI provider receives the excerpt and any title or hook; otherwise AutoClip uses local Ollama if available, or generates copy from transcript keywords on your PC. Suggestions are not based on live trends.
+
 ## Download and run
 
 Choose an archive from the [desktop-latest release](https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest), then extract the whole folder:

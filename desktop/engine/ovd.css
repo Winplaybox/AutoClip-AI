@@ -346,3 +346,21 @@ html body .utility .er { color:var(--negative); }
  html body .export-bar > div { flex-basis:100%; }
  html body .export-bar button { flex:1 1 125px; }
 }
+
+html body #platform-dialog { box-sizing:border-box; width:min(980px,calc(100% - 24px)); max-height:calc(100% - 24px); overflow:auto; padding:clamp(14px,3vw,26px); background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-2); }
+#platform-dialog::backdrop { background:rgba(0,0,0,.5); }
+.platform-header,.platform-field-header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.platform-header h2,.platform-header p,#platform-dialog h3,#platform-dialog h4 { margin:0; }
+.platform-header p { margin-top:5px; color:var(--text-muted); font-size:13px; }
+.platform-header h2 { font:700 24px/1.2 var(--font-display); }
+#platform-status { min-height:1.25em; margin:10px 0 6px; color:var(--text-muted); font-size:13px; }
+#platform-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; align-items:start; }
+#platform-fields section { min-width:0; padding:14px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--bg-alt); }
+#platform-dialog h3 { font:700 18px/1.2 var(--font-display); margin-bottom:14px; }
+#platform-dialog h4 { font-size:13px; }
+.platform-field + .platform-field { margin-top:12px; }
+html body #platform-dialog button { flex:none; min-width:64px; min-height:42px; }
+.platform-field pre { margin:6px 0 0; color:inherit; font:inherit; font-size:13px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
+@media (max-width:720px) {
+ #platform-fields { grid-template-columns:minmax(0,1fr); }
+}

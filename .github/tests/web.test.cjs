@@ -343,6 +343,30 @@ test("The caption height readout follows the slider without changing its export 
   assert.equal(vm.runInContext("captionOutput().caption_y", context), 1700);
 });
 
+test("Platform copy fetches the selected clip and copies each field as shown", async () => {
+  const { document } = desktopElements();
+  const dialog = document.getElementById("platform-dialog");
+  dialog.showModal = () => { dialog.open = true; };
+  const copied = [], requests = [];
+  const pack = { youtube: { title: "The final corner", description: "Watch the turn\n\n#Shorts", tags: ["corner", "fast lap"] },
+    instagram: { caption: "Instagram copy" }, facebook: { caption: "Facebook copy" } };
+  const context = vm.createContext({
+    document, window: {}, requestAnimationFrame() {}, setInterval() {}, localStorage: { getItem: () => null },
+    navigator: { clipboard: { writeText: async text => copied.push(text) } },
+    fetch: async path => { requests.push(path); return { ok: true, json: async () => path.endsWith("/platforms") ? pack : [] }; },
+  });
+  vm.runInContext(fs.readFileSync("desktop/engine/app.js", "utf8"), context);
+  await vm.runInContext("platformButton('clip123').onclick()", context);
+  assert.ok(dialog.open);
+  assert.ok(requests.includes("/clips/clip123/platforms"));
+  const cards = document.getElementById("platform-fields").children;
+  assert.deepEqual(cards.map(card => card.children[0].textContent), ["YouTube", "Instagram", "Facebook"]);
+  for (const card of cards) {
+    for (const field of card.children.slice(1)) await field.children[0].children[1].onclick();
+  }
+  assert.deepEqual(copied, [pack.youtube.title, pack.youtube.description, "corner, fast lap", pack.instagram.caption, pack.facebook.caption]);
+});
+
 test("Make clips refreshes the sidebar count without opening My clips", async () => {
   const { nodes, document } = desktopElements();
   const { getElementById } = document;
