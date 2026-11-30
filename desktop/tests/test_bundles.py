@@ -23,6 +23,12 @@ class Bundles(unittest.TestCase):
                 self.assertNotIn(str(root),archive.read('clips.json').decode())
                 self.assertEqual(json.loads(archive.read('clips.json'))['app'],'AutoClip')
                 self.assertNotIn(':',media)
+                manifest=json.loads(archive.read('clips.json'))['clips'][0]
+                self.assertEqual(set(manifest['platform_packages']),{'youtube','instagram','facebook'})
+                text=archive.read(manifest['platforms_text']).decode()
+                self.assertIn('YouTube\nTitle:',text)
+                self.assertIn('Instagram\n',text)
+                self.assertIn('Facebook\n',text)
 
     def test_missing_media_and_bad_selection_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

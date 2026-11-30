@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
+import platform_packages
 from reedit import latest_file, read_record
 
 def build_bundle(data, files, folder):
@@ -36,6 +37,9 @@ def build_bundle(data, files, folder):
                       'post_caption':settings.get('post_caption',''),'source_url':settings.get('source_url',''),
                       'saved_source_range':{'start':settings.get('start'),'end':settings.get('end')},
                       'layout':settings.get('layout'),'caption_style':settings.get('caption_style')}
+                item['platform_packages']=platform_packages.for_record(data,file,record)
+                item['platforms_text']=stem+'/platforms.txt'
+                archive.writestr(item['platforms_text'],platform_packages.copy_text(item['platform_packages']))
                 manifest.append(item)
                 copy.append(f"{index:02d}. {title}\nHook: {item['hook']}\nPost caption: {item['post_caption']}\n")
             archive.writestr('clips.json',json.dumps({'app':'AutoClip','clips':manifest},ensure_ascii=False,indent=2))
