@@ -38,6 +38,10 @@
   </header>
 
   <main>
+    <div class="platform-note" id="offlineNote" role="status" hidden>
+      <span>You're offline — the app opens, but making clips needs internet.</span>
+      <button class="btn ghost sm" type="button" aria-label="Dismiss offline notice">Dismiss</button>
+    </div>
     <!-- ============================ CREATE ============================ -->
     <section class="view" data-view="create">
       <div class="hero">
@@ -152,6 +156,19 @@
 
       <section id="jobs" aria-live="polite"></section>
 
+      <details class="opts platform-guide">
+        <summary>What works where?</summary>
+        <table>
+          <tbody>
+            <tr><th scope="row">Android</th><td>Use Chrome or install the web app. Clips are processed online and videos save to Downloads.</td></tr>
+            <tr><th scope="row">iPhone / iPad</th><td>In Safari, choose Share → Add to Home Screen. iOS may pause updates in the background; keep the app open while clips render. Find downloads in Files, or use Share → Save to Files / Save Video (Photos).</td></tr>
+            <tr><th scope="row">Desktop app</th><td><a href="https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest">Download for Windows, macOS, or Linux.</a> Process local files without cloud quotas. First-time setup and online features need internet. On macOS, right-click → Open the unsigned app the first time; if blocked, check Privacy &amp; Security → Open Anyway.</td></tr>
+            <tr><th scope="row">Browser</th><td>No install required. Like the installed mobile web app, it needs internet to make clips.</td></tr>
+          </tbody>
+        </table>
+        <p class="hint" id="platformLimits">Cloud limits apply to the browser and mobile web app. Current limits appear when the server is reachable.</p>
+      </details>
+
       <section class="how">
         <h2>How it works</h2>
         <ol>
@@ -222,6 +239,14 @@
       </ol>
       <p class="job-error hidden"></p>
       <p class="job-note hidden"></p>
+      <div class="platform-note job-keep-open" hidden>
+        <span>Keep this screen open until your clip is ready.<span class="job-ios-pause" hidden> iOS may pause app updates in the background.</span></span>
+        <button class="btn ghost sm" type="button" aria-label="Dismiss rendering notice">Dismiss</button>
+      </div>
+      <div class="platform-note job-ios-download" hidden>
+        <span>Find downloads in Files. Open the video and tap Share → Save to Files or Save Video (Photos), when available.</span>
+        <button class="btn ghost sm" type="button" aria-label="Dismiss download notice">Dismiss</button>
+      </div>
       <div class="clips"></div>
     </article>
   </template>

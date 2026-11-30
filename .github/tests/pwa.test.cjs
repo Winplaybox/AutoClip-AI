@@ -54,3 +54,25 @@ test("only exact shell URLs and app navigations can be served from the cache", a
   ]) assert.equal(dispatch("fetch", req), undefined);
   assert.equal(await worker().dispatch("fetch", request("./", "navigate")), "network:" + scope);
 });
+
+test("offline notice can be dismissed and returns on the next disconnect", () => {
+  const events = {};
+  let dismiss;
+  const offlineNote = { querySelector: () => ({ addEventListener: (_event, handler) => { dismiss = handler; } }) };
+  const button = { addEventListener() {}, setAttribute() {} };
+  const document = { documentElement: { dataset: {} }, querySelector: id => id === "#offlineNote" ? offlineNote : button };
+  const navigator = { onLine: false, userAgent: "iPhone", platform: "iPhone" };
+  const window = { matchMedia: () => ({ matches: false, addEventListener() {} }),
+    addEventListener: (name, handler) => { events[name] = handler; } };
+  vm.runInNewContext(fs.readFileSync("web/pwa.js", "utf8"), { window, navigator, document });
+  assert.equal(document.documentElement.dataset.mobilePlatform, "ios");
+  assert.equal(offlineNote.hidden, false);
+  dismiss();
+  assert.equal(offlineNote.hidden, true);
+  navigator.onLine = true;
+  events.online();
+  assert.equal(offlineNote.hidden, true);
+  navigator.onLine = false;
+  events.offline();
+  assert.equal(offlineNote.hidden, false);
+});

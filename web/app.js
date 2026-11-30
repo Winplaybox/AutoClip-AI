@@ -324,6 +324,9 @@
       parts.push(o.limits.max_source_minutes ? `up to ${o.limits.max_source_minutes} min` : "any length",
         o.limits.max_upload_mb ? `${o.limits.max_upload_mb} MB uploads` : "any file size");
       $("#limits").textContent = parts.join(" · ");
+      if (o.limits.daily && !o.unlimited) parts[0] += " per IP";
+      if (o.limits.retention_hours) parts.push(`files kept for ${o.limits.retention_hours} hours`);
+      $("#platformLimits").textContent = "Current cloud limits: " + parts.join(" · ") + ".";
       $("#dropHint").textContent = `MP4, MOV, MKV, WEBM${o.limits.max_upload_mb ? " · max " + o.limits.max_upload_mb + " MB" : ""}`;
     }
   }
@@ -466,7 +469,7 @@
     el.textContent = "";
     if (helper.desktop) {
       el.style.color = "var(--positive)";
-      el.append("AutoClip Desktop is running on your PC: no limits, every layout and caption style. ");
+      el.append("AutoClip Desktop is running on your computer: local processing without cloud quotas. ");
       const o = document.createElement("a");
       o.href = DESKTOP; o.target = "_blank"; o.rel = "noopener noreferrer"; o.textContent = "Open AutoClip Desktop";
       el.append(o);
@@ -478,11 +481,11 @@
       el.append("For YouTube links, long videos and all options, get ");
       const d = document.createElement("a");
       d.href = DESKTOP_RELEASE; d.target = "_blank"; d.rel = "noopener noreferrer"; d.textContent = "AutoClip Desktop (Windows, macOS, Linux)";
-      el.append(d, " (no limits, runs on your computer). On Windows, you can also run the small ");
+      el.append(d, " (local processing without cloud quotas). On Windows, you can also run the small ");
       const a = document.createElement("a");
       a.href = "https://github.com/Winplaybox/AutoClip-AI/releases/download/helper-latest/AutoClipHelper.exe"; a.target = "_blank"; a.rel = "noopener noreferrer";
       a.textContent = "Helper";
-      el.append(a, ", or upload the video file (always works).");
+      el.append(a, ", or upload a supported video file.");
     }
   }
   async function viaHelper(url, onStatus) {
@@ -630,6 +633,10 @@
     const el = $("#jobTpl").content.firstElementChild.cloneNode(true);
     const v = { rec, el, timer: null, rendered: false };
     views.set(rec.id, v);
+    $$(".platform-note", el).forEach(note => $("button", note).addEventListener("click", () => {
+      note.dataset.dismissed = "true";
+      note.hidden = true;
+    }));
     $(".cancel", el).addEventListener("click", async () => {
       try { await api(`/jobs/${rec.id}/cancel`, { method: "POST", token: rec.token }); poll(v, 0); } catch (err) { say(err.message); }
     });
@@ -655,8 +662,9 @@
       } catch (err) {
         if (err.status === 404) {
           $(".job-title", v.el).textContent = "Expired";
-          $(".job-sub", v.el).textContent = "This job's files were deleted (24 h limit).";
+          $(".job-sub", v.el).textContent = "This job’s files are no longer available.";
           v.el.classList.add("finished");
+          $$(".platform-note", v.el).forEach(note => { note.hidden = true; });
           $(".cancel", v.el).classList.add("hidden");
           $(".remove", v.el).classList.remove("hidden");
         } else {
@@ -675,6 +683,13 @@
   function paint(v, job) {
     const el = v.el;
     const fin = ["done", "failed", "cancelled"].includes(job.status);
+    const platform = document.documentElement.dataset.mobilePlatform;
+    const ios = platform === "ios";
+    const keepOpen = $(".job-keep-open", el);
+    const download = $(".job-ios-download", el);
+    keepOpen.hidden = (platform !== "mobile" && !ios) || fin || job.stage !== "rendering" || keepOpen.dataset.dismissed === "true";
+    $(".job-ios-pause", el).hidden = !ios;
+    download.hidden = !ios || job.status !== "done" || !job.clips?.length || download.dataset.dismissed === "true";
     el.classList.toggle("finished", fin);
     const src = job.source || {};
     $(".job-title", el).textContent = job.title || src.name || src.url || "Your video";

@@ -210,6 +210,15 @@ fieldset { border: 0; padding: 0; margin: 0 0 14px; } legend { font-size: 13px; 
 
 footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; padding: 28px 16px calc(28px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); font-size: 13px; color: var(--text-muted); }
 
+.platform-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px;
+  border-radius: var(--r-md); background: var(--bg-alt); color: var(--text); font-size: 14px; }
+.platform-note[hidden] { display: none; }
+.platform-note .btn { flex-shrink: 0; }
+.job .platform-note { margin-top: 10px; }
+.platform-guide table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+.platform-guide th, .platform-guide td { border-top: 1px solid var(--border); padding: 8px; vertical-align: top; }
+.platform-guide th { width: 25%; }
+
 @media (max-width: 530px) {
   :root, :root[data-theme] { --header-h: 112px; }
   .top { flex-wrap: wrap; justify-content: space-between; align-content: center; padding: env(safe-area-inset-top) 12px 0; height: calc(var(--header-h) + env(safe-area-inset-top)); }
