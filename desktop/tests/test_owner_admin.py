@@ -416,7 +416,10 @@ def test_startup_migrates_all_secrets_and_vacuums_once(tmp_path, monkeypatch, me
     assert statements.count('VACUUM') == 1
 
 
-def test_startup_keeps_all_plaintext_when_later_keychain_write_fails(tmp_path, monkeypatch, memory_keyring):
+@pytest.mark.parametrize('keychain_failure', [NoKeyringError, OSError])
+def test_startup_keeps_plaintext_and_defers_owner_admin_until_keychain_recovers(
+    tmp_path, monkeypatch, memory_keyring, firebase, caplog, keychain_failure,
+):
     store = Store(tmp_path)
     with store.db() as db:
         db.executemany('INSERT INTO settings VALUES (?, ?)', [
@@ -425,24 +428,45 @@ def test_startup_keeps_all_plaintext_when_later_keychain_write_fails(tmp_path, m
         ])
     original_db = store.path.read_bytes()
     set_password = keyring.set_password
+    keychain_down = True
 
     def fail_second(service, name, value):
-        if name == 'account:youtube:refresh':
-            raise NoKeyringError('no backend')
+        if keychain_down and name == 'account:youtube:refresh':
+            raise keychain_failure('no backend')
         set_password(service, name, value)
 
-    def unexpected_start(_scheduler):
-        pytest.fail('The scheduler must not start with an incomplete migration')
+    starts = []
+    monkeypatch.setattr(admin_queue.Scheduler, 'start', lambda scheduler: starts.append(scheduler))
 
     monkeypatch.setattr(keyring, 'set_password', fail_second)
-    monkeypatch.setattr(admin_queue.Scheduler, 'start', unexpected_start)
+    monkeypatch.setenv(admin_auth.OWNER_ENV, TEST_OWNER)
     app = FastAPI()
+
+    @app.get('/')
+    def home():
+        return {'ok': True}
+
     owner_admin.attach(app, tmp_path, tmp_path, None, None, {})
-    with pytest.raises(SecretStoreError, match='OS keychain is unavailable'):
-        with TestClient(app):
-            pass
-    assert memory_keyring == {(store.service, 'credentials:google_secret'): 'legacy-first'}
-    assert store.path.read_bytes() == original_db
+    headers = {'Authorization': f'Bearer {firebase()}'}
+    with TestClient(app, base_url='http://127.0.0.1:8770', client=('127.0.0.1', 50000)) as client:
+        assert 'Owner admin migration deferred: OS keychain is unavailable' in caplog.text
+        assert client.get('/').json() == {'ok': True}
+        assert client.get('/admin/api/queue').status_code == 401
+        blocked = client.get('/admin/api/queue', headers=headers)
+        assert blocked.status_code == 503
+        assert 'OS keychain is unavailable' in blocked.json()['detail']
+        assert not starts
+        assert memory_keyring == {(store.service, 'credentials:google_secret'): 'legacy-first'}
+        assert store.path.read_bytes() == original_db
+
+        keychain_down = False
+        assert client.get('/admin/api/queue', headers=headers).json() == []
+        assert memory_keyring[(store.service, 'account:youtube:refresh')] == 'legacy-second'
+        raw_db = store.path.read_bytes()
+        assert b'legacy-first' not in raw_db
+        assert b'legacy-second' not in raw_db
+        assert client.get('/admin/api/queue', headers=headers).status_code == 200
+        assert len(starts) == 1
 
 
 def test_disconnect_revokes_meta_and_handles_shared_grant_and_provider_errors(tmp_path, monkeypatch, memory_keyring):

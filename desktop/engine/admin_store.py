@@ -93,7 +93,7 @@ class Store:
             return
         try:
             keyring.set_password(self.service, name, value)
-        except KeyringError:
+        except Exception:
             raise SecretStoreError('OS keychain is unavailable. Unlock or configure your system keyring.') from None
 
     def _delete_secret(self, name):

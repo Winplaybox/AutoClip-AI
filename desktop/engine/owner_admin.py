@@ -1,5 +1,7 @@
 from contextlib import asynccontextmanager
+import logging
 import re
+from threading import Lock
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
@@ -12,6 +14,7 @@ from platform_packages import for_record
 from reedit import read_record
 
 
+log = logging.getLogger(__name__)
 ASSETS = ('admin.js', 'admin.css')
 CREDENTIALS = ('google_id', 'google_secret', 'meta_id', 'meta_secret', 'meta_config', 'google_relay')
 STATE = re.compile(r'[a-zA-Z0-9_-]{43}')
@@ -29,6 +32,8 @@ def attach(app, data, root, upload, make, jobs):
     scheduler = Scheduler(store, data)
     connections = Connections(store)
     verifier = FirebaseVerifier(lambda: resolve_owner_email(data, store))
+    migration_pending = False
+    migration_lock = Lock()
 
     def local(request: Request):
         if (not request.client or request.client.host != '127.0.0.1'
@@ -52,17 +57,36 @@ def attach(app, data, root, upload, make, jobs):
     def keychain_error(error):
         return HTTPException(503, str(error))
 
+    def require_migrated_keychain(_uid=Depends(owner)):
+        nonlocal migration_pending
+        with migration_lock:
+            if migration_pending:
+                try:
+                    store.migrate_secrets()
+                except SecretStoreError as error:
+                    raise keychain_error(error) from None
+                migration_pending = False
+                scheduler.start()
+
     @asynccontextmanager
     async def lifespan(_):
-        store.migrate_secrets()
-        scheduler.start()
+        nonlocal migration_pending
+        try:
+            store.migrate_secrets()
+        except SecretStoreError as error:
+            migration_pending = True
+            log.warning('Owner admin migration deferred: %s', error)
+        else:
+            migration_pending = False
+            scheduler.start()
         try:
             yield
         finally:
             scheduler.stop()
 
     page = APIRouter(prefix='/admin', dependencies=[Depends(local)], lifespan=lifespan, include_in_schema=False)
-    api = APIRouter(prefix='/admin/api', dependencies=[Depends(local), Depends(owner)], include_in_schema=False)
+    api = APIRouter(prefix='/admin/api', dependencies=[Depends(local), Depends(require_migrated_keychain)],
+                    include_in_schema=False)
 
     @page.get('')
     def index():
