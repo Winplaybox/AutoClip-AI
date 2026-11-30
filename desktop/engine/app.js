@@ -92,13 +92,31 @@ function captionPreview(){
  const selected=group[index];
  if(anim==='one_by_one')group=[selected];
  else if(anim==='build_up'||anim==='pop_in')group=group.slice(0,index+1);
- const parts=group.map(w=>style==='clean'?w.text.toLowerCase():w.text.toUpperCase());
+ const casing=read('casing')||(style==='clean'?'lower':'upper');
+ const parts=group.map(({text})=>casing==='upper'?text.toUpperCase():casing==='lower'?text.toLowerCase():
+  casing==='title'?text.toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu,(_,prefix,letter)=>prefix+letter.toUpperCase()):text);
  const highlight=anim!=='full_line'&&(style!=='clean'||anim!=='highlight'||!!read('active'));
- const position=Number($('caption-y').value),y=(position===1450?spec.caption_y:position/1920*spec.height)*scale;
+ const position=Number($('caption-y').value),anchor=read('position');
+ const margin=Math.round(spec.height*bounded(read('margin'),anchor==='top'||anchor==='bottom'?8:0,0,40)/100);
+ const defaultY=position===1450?spec.caption_y:Math.round(position/1920*spec.height);
+ const y=(anchor==='top'?margin+size*unit/2:anchor==='bottom'?spec.height-margin-size*unit/2:
+  anchor||read('margin')?Math.min(Math.round(spec.height*.95),(anchor==='middle'?Math.floor(spec.height/2):defaultY)+margin):defaultY)*scale;
  pc.save();pc.textAlign='left';pc.textBaseline='middle';pc.font='700 '+size*unit*scale+'px '+JSON.stringify(font);
  const width=pc.measureText(parts.join(' ')).width,maxWidth=pc.canvas.width*(1-100/1080);
  pc.translate(pc.canvas.width/2,y);
  if(width>maxWidth)pc.scale(maxWidth/width,1);
+ const opacity=bounded(read('box_opacity'),color('box_color','')?100:0,0,100);
+ if(opacity){
+  const padding=12*unit*scale,lineHeight=(size+24)*unit*scale;
+  pc.globalAlpha=opacity/100;pc.fillStyle=color('box_color','#000000');
+  pc.fillRect(-width/2-padding,-lineHeight/2,width+2*padding,lineHeight);pc.globalAlpha=1;
+ }
+ if(read('shadow_color')||read('shadow_depth')){
+  const shadows={gta:[5,'#00CCFF'],bold:[4,'#00000066'],hormozi:[4,'#00000080'],mrbeast:[5,'#000000'],clean:[2,'#00000066']};
+  const [depth,shade]=shadows[style]||shadows.gta;
+  const offset=bounded(read('shadow_depth'),depth,0,20)*unit*scale;
+  if(offset){pc.shadowOffsetX=offset;pc.shadowOffsetY=offset;pc.shadowColor=color('shadow_color',shade);}
+ }
  pc.lineJoin='round';pc.lineWidth=2*border*unit*scale;pc.strokeStyle=color('outline',stroke);
  let x=-width/2;
  parts.forEach((part,i)=>{

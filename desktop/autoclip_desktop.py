@@ -1,42 +1,70 @@
 """AutoClip Desktop launcher: runs the full clip engine on THIS PC (no upload, no limits) and opens it in the browser."""
-import os, shutil, socket, sys, threading, time, webbrowser
+import os, platform, shutil, socket, sys, threading, time, webbrowser
 from pathlib import Path
 
 FFMPEG_URL = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+UNIX_FFMPEG_URL = "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1"
 PORT = int(os.environ.get("AUTOCLIP_PORT", "8770"))
 
 
 def base_dir() -> Path:
-    root = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/.local/share")
+    if sys.platform == "win32":
+        root = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+    elif sys.platform == "darwin":
+        root = Path.home() / "Library" / "Application Support"
+    else:
+        root = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
     d = Path(root) / "AutoClipDesktop"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
+def download_ffmpeg(destination: Path, names: tuple[str, str]) -> None:
+    import tempfile, urllib.request, zipfile
+
+    arch = {"x86_64": "x64", "amd64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(platform.machine().lower())
+    with tempfile.TemporaryDirectory(dir=destination) as directory:
+        staged = Path(directory)
+        if sys.platform == "win32" and arch == "x64":
+            archive = staged / "ffmpeg.zip"
+            urllib.request.urlretrieve(FFMPEG_URL, archive)
+            with zipfile.ZipFile(archive) as z:
+                for name in names:
+                    member = next(n for n in z.namelist() if n.endswith("/bin/" + name))
+                    with z.open(member) as source, (staged / name).open("wb") as target:
+                        shutil.copyfileobj(source, target)
+        elif sys.platform in ("darwin", "linux") and arch:
+            for name in names:
+                urllib.request.urlretrieve(f"{UNIX_FFMPEG_URL}/{name}-{sys.platform}-{arch}", staged / name)
+                (staged / name).chmod(0o755)
+        else:
+            raise ValueError("No FFmpeg download is available for this platform.")
+        for name in names:
+            (staged / name).replace(destination / name)
+
+
 def ensure_ffmpeg(d: Path) -> None:
-    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+    suffix = ".exe" if sys.platform == "win32" else ""
+    names = ("ffmpeg" + suffix, "ffprobe" + suffix)
+
+    def use_pair(directory):
+        if all(shutil.which(str(directory / name)) for name in names):
+            os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
+            return True
+        return False
+
+    bundled = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "ffmpeg"
+    if use_pair(bundled) or use_pair(d) or all(shutil.which(name) for name in names):
         return
-    if sys.platform == "win32":
-        exe = d / "ffmpeg.exe"
-        if not exe.is_file():
-            import urllib.request, zipfile
-            print("First run: downloading ffmpeg (about 130 MB, one time)...", flush=True)
-            zp = d / "ffmpeg.zip"
-            try:
-                urllib.request.urlretrieve(FFMPEG_URL, zp)
-                with zipfile.ZipFile(zp) as z:
-                    for n in z.namelist():
-                        if n.endswith("/bin/ffmpeg.exe") or n.endswith("/bin/ffprobe.exe"):
-                            with z.open(n) as src, open(d / Path(n).name, "wb") as out:
-                                shutil.copyfileobj(src, out)
-            except Exception as e:  # noqa: BLE001
-                print("Could not download ffmpeg:", type(e).__name__, flush=True)
-            finally:
-                zp.unlink(missing_ok=True)
-        os.environ["PATH"] = str(d) + os.pathsep + os.environ.get("PATH", "")
-    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
-        print("ffmpeg is required. Install it (Windows: winget install ffmpeg) and start again.", flush=True)
-        sys.exit(2)
+    print("First run: downloading FFmpeg and FFprobe (one time)...", flush=True)
+    try:
+        download_ffmpeg(d, names)
+        if use_pair(d):
+            return
+    except Exception as error:
+        print(f"Could not download FFmpeg: {error}", flush=True)
+    print("Install FFmpeg with libass and FFprobe on PATH, then start AutoClip again.", flush=True)
+    sys.exit(2)
 
 
 def port_open(p: int) -> bool:
@@ -56,7 +84,8 @@ def main() -> None:
     url = f"http://127.0.0.1:{PORT}"
     if port_open(PORT):
         print("AutoClip is already running. Opening it...", flush=True)
-        webbrowser.open(url)
+        if os.environ.get("AUTOCLIP_NO_BROWSER") != "1":
+            webbrowser.open(url)
         return
     ensure_ffmpeg(d)
     print(f"AutoClip Desktop is starting at {url}  (close this window to stop)", flush=True)

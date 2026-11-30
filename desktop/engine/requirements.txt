@@ -5,6 +5,7 @@ yt-dlp
 numpy>=1.26,<3
 Pillow>=10
 faster-whisper>=1.2,<2
+av<19
 opencv-python-headless
 streamlink
 pytchat

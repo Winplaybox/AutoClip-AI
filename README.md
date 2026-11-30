@@ -7,6 +7,8 @@ ready title, description and hashtags.
 
 **Live:** https://winplaybox.github.io/AutoClip-AI/
 
+**Run locally:** Download [AutoClip Desktop](https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest) for Windows, macOS or Linux. See the [desktop setup guide](desktop/README.md#download-and-run) for platform and first-run requirements.
+
 ## Architecture
 
 ```

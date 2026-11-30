@@ -35,10 +35,12 @@ def test_make_forwards_caption_toggle_and_height(monkeypatch, tmp_path):
     monkeypatch.setattr(action, 'analyze', lambda *args: None)
     monkeypatch.setattr(app, 'export', lambda body: captured.append(body) or {'job': 'render'})
 
-    app.make({'moments': [{'start': 1, 'end': 12}], 'captions': False, 'caption_y': 920})
+    app.make({'moments': [{'start': 1, 'end': 12}], 'captions': False, 'caption_y': 920,
+              'caption_position': 'top', 'caption_margin': 0})
 
     assert len(captured) == 1
     assert (captured[0]['captions'], captured[0]['caption_y'], captured[0]['words']) == (False, 920, [])
+    assert (captured[0]['caption_position'], captured[0]['caption_margin']) == ('top', 0)
 
 
 def test_live_forwards_caption_toggle_and_height(monkeypatch, tmp_path):
@@ -63,9 +65,11 @@ def test_live_forwards_caption_toggle_and_height(monkeypatch, tmp_path):
     monkeypatch.setattr(smart, '_model', lambda: None)
     monkeypatch.setattr(app, 'export', lambda body: captured.append(body) or {'job': 'render'})
 
-    sid = app.start_live(('twitch', 'sample'), {'captions': False, 'caption_y': 920})
+    sid = app.start_live(('twitch', 'sample'), {'captions': False, 'caption_y': 920,
+                                              'caption_box_opacity': 0, 'caption_casing': 'as-is'})
     sess = app.LIVE[sid]
     sess.now = lambda: 10
     app.live_render(sess, 0, 10, 'test', 0)
 
     assert (captured[0]['captions'], captured[0]['caption_y'], captured[0]['words']) == (False, 920, [])
+    assert (captured[0]['caption_box_opacity'], captured[0]['caption_casing']) == (0, 'as-is')

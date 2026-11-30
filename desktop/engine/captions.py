@@ -160,6 +160,13 @@ def hook_lines(hook,width=17,max_lines=3):
 BS=chr(92)
 ANIMS=('highlight','pop_in','pop_in_line','one_by_one','build_up','full_line')
 
+def caption_anchor(custom,position,height):
+    anchor=custom.get('caption_position')
+    inset=round(height*custom.get('caption_margin',8 if anchor in ('top','bottom') else 0)/100)
+    if anchor=='top':return 8,inset
+    if anchor=='bottom':return 2,height-inset
+    return 5,min(round(height*.95),(height//2 if anchor=='middle' else position)+inset)
+
 def write(words,style,folder,name,hook='',position=1450,hook_y=300,width=1080,height=1920,anim='highlight',appearance=None):
     from brands import appearance as validate_appearance,ass_color
     custom=validate_appearance(appearance or {})
@@ -170,6 +177,23 @@ def write(words,style,folder,name,hook='',position=1450,hook_y=300,width=1080,he
          'Style: Main,Arial,72,&H00FFFFFF,&H0000FFFF,&H00100B18,&H99000000,-1,0,0,0,100,100,0,0,1,5,2,5,50,50,0,1',
          '[Events]','Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text']
     if custom.get('caption_font'):ass[7]=ass[7].replace('Main,Arial,','Main,'+custom['caption_font']+',')
+    opacity=custom.get('caption_box_opacity',100 if 'caption_box_color' in custom else 0)
+    if opacity:
+        clear=ass_color('#000000',255)
+        box=ass_color(custom.get('caption_box_color','#000000'),round(255*(100-opacity)/100))
+        backing=ass[7][len('Style: '):].split(',')
+        backing[0]='Backing'
+        backing[3:7]=[clear,clear,box,clear]
+        backing[15:18]=['3',str(max(1,round(12*scale))),'0']
+        ass.insert(8,'Style: '+','.join(backing))
+    anchor,y=caption_anchor(custom,position,height) if 'caption_position' in custom or 'caption_margin' in custom else (5,position)
+    placement=(BS+'an'+str(anchor) if anchor!=5 else '')+BS+'pos('+str(width//2)+','+str(y)+')'
+    cs={'as-is':str,'upper':str.upper,'lower':str.lower,'title':str.title}.get(
+        custom.get('caption_casing'),str.lower if style=='clean' else str.upper)
+    def event(begin,end,body,back):
+        timing=f'{stamp(begin,True)},{stamp(end,True)}'
+        if opacity:ass.append(f'Dialogue: 0,{timing},Backing,,0,0,0,,{back}')
+        ass.append(f'Dialogue: 1,{timing},Main,,0,0,0,,{body}')
     font_size=custom.get('caption_size',STYLES.get(style,('','','',58,0))[3])
     max_chars=max(1,int((width-100*width/1080)/(font_size*scale*0.62)))
     srt=[];groups=group_words(words,max_words=custom.get('caption_max_words',4),max_chars=max_chars)
@@ -182,15 +206,19 @@ def write(words,style,folder,name,hook='',position=1450,hook_y=300,width=1080,he
         rest=ass_color(custom['caption_color']) if 'caption_color' in custom else rest
         active=ass_color(custom['caption_active']) if 'caption_active' in custom else active
         if 'caption_outline' in custom:extra+=BS+'3c'+ass_color(custom['caption_outline'])
+        if 'caption_shadow_color' in custom:extra+=BS+'4c'+ass_color(custom['caption_shadow_color'])+BS+'4a&H00&'
+        if 'caption_shadow_depth' in custom:extra+=BS+'shad'+str(round(custom['caption_shadow_depth']*scale))
         size=round(custom.get('caption_size',size)*scale)
-        cs=(lambda v:v.lower()) if style=='clean' else (lambda v:v.upper())
-        pos=BS+'pos('+str(width//2)+','+str(position)+')'+BS+'fs'+str(size)+extra
+        base=placement+BS+'fs'+str(size)
+        pos=base+extra
         squeezed=len(group)==1 and len(line)>max_chars
         if squeezed:
-            pos+=BS+'fscx'+str(max(1,100*max_chars//len(line)))
+            squeeze=BS+'fscx'+str(max(1,100*max_chars//len(line)))
+            base+=squeeze
+            pos+=squeeze
         if anim=='full_line' or (style=='clean' and anim=='highlight' and 'caption_active' not in custom):
-            text='{'+pos+BS+'c'+rest+BS+'fad(90,0)}'+' '.join(cs(safe(w['text'])) for w in group)
-            ass.append(f'Dialogue: 1,{stamp(begin,True)},{stamp(end,True)},Main,,0,0,0,,{text}')
+            body=BS+'fad(90,0)}'+' '.join(cs(safe(w['text'])) for w in group)
+            event(begin,end,'{'+pos+BS+'c'+rest+body,'{'+base+body)
             continue
         for n,word in enumerate(group):
             a=max(begin,word['start']);b=group[n+1]['start'] if n+1<len(group) else end
@@ -206,8 +234,9 @@ def write(words,style,folder,name,hook='',position=1450,hook_y=300,width=1080,he
                     chunks.append('{'+BS+'c'+active+BS+'fscx100'+BS+'fscy100'+BS+'t(0,110,'+BS+'fscx'+pp+BS+'fscy'+pp+')'+BS+'t(110,230,'+BS+'fscx100'+BS+'fscy100)}'+t+'{'+BS+'fscx100'+BS+'fscy100}')
                 else:chunks.append('{'+BS+'c'+(active if newest else rest)+'}'+t)
             lead=(BS+'fscx82'+BS+'fscy82'+BS+'t(0,140,'+BS+'fscx100'+BS+'fscy100)'+BS+'fad(80,0)') if (anim=='pop_in_line' and n==0 and not squeezed) else ''
-            text='{'+pos+lead+'}'+' '.join(chunks)
-            ass.append(f'Dialogue: 1,{stamp(a,True)},{stamp(b,True)},Main,,0,0,0,,{text}')
+            body=' '.join(chunks)
+            back=re.sub(r'\\c&H[0-9a-fA-F]+&','',body) if opacity else ''
+            event(a,b,'{'+pos+lead+'}'+body,'{'+base+lead+'}'+back)
     if hook.strip():
         import hooks
         lines=hook_lines(hook,width=max(12,int(width/(82*scale*.6))))

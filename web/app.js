@@ -444,7 +444,7 @@
   const HELPER = "http://127.0.0.1:8791";
   const helper = { ok: false, cookies: "none", desktop: false };
   const DESKTOP = "http://127.0.0.1:8770";
-  const DESKTOP_ZIP = "https://github.com/Winplaybox/AutoClip-AI/releases/download/desktop-latest/AutoClipDesktop-win64.zip";
+  const DESKTOP_RELEASE = "https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest";
   async function hfetch(path, opt = {}, ms = 0) {
     const ctl = new AbortController();
     const t = ms ? setTimeout(() => ctl.abort(), ms) : null;
@@ -477,8 +477,8 @@
       el.style.color = "";
       el.append("For YouTube links, long videos and all options, get ");
       const d = document.createElement("a");
-      d.href = DESKTOP_ZIP; d.target = "_blank"; d.rel = "noopener noreferrer"; d.textContent = "AutoClip Desktop (Windows)";
-      el.append(d, " (no limits, runs on your PC). Or run the small ");
+      d.href = DESKTOP_RELEASE; d.target = "_blank"; d.rel = "noopener noreferrer"; d.textContent = "AutoClip Desktop (Windows, macOS, Linux)";
+      el.append(d, " (no limits, runs on your computer). On Windows, you can also run the small ");
       const a = document.createElement("a");
       a.href = "https://github.com/Winplaybox/AutoClip-AI/releases/download/helper-latest/AutoClipHelper.exe"; a.target = "_blank"; a.rel = "noopener noreferrer";
       a.textContent = "Helper";

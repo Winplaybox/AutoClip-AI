@@ -2,11 +2,14 @@
 // Loaded after app.js. It only adds to the page and wraps request()/exportSettings()/openSavedClip(); app.js stays as it is.
 (function () {
   const $ = id => document.getElementById(id);
+  const BRAND_NUMBERS={caption_size:[24,140],caption_max_words:[1,12],caption_shadow_depth:[0,20],caption_box_opacity:[0,100],caption_margin:[0,40]};
+  const BRAND_CHOICES={caption_position:{top:'Top',middle:'Middle',bottom:'Bottom'},caption_casing:{'as-is':'As typed',upper:'Uppercase',lower:'Lowercase',title:'Title case'}};
+  const BRAND_KEYS=['caption_font','caption_size','caption_color','caption_active','caption_outline','caption_max_words',
+    'caption_shadow_color','caption_shadow_depth','caption_box_color','caption_box_opacity','caption_position','caption_margin','caption_casing'];
   const STYLE_KEYS = ['template', 'tpl_name', 'tpl_handle', 'bg_mode', 'bg_color', 'bg_color2', 'bg_image', 'bg_dim', 'bg_blur', 'padding', 'radius',
     'watermark_image', 'watermark_pos', 'watermark_size', 'watermark_opacity', 'credit', 'outro_text', 'outro_seconds',
     'music', 'music_volume', 'music_peak', 'music_riser', 'caption_anim',
-    'caption_font','caption_size','caption_color','caption_active','caption_outline','caption_max_words','hook_duration','hook_background'];
-  const BRAND_KEYS=['caption_font','caption_size','caption_color','caption_active','caption_outline','caption_max_words'];
+    ...BRAND_KEYS,'hook_duration','hook_background'];
   const assets = { bg_image: '', watermark_image: '', music: '' };
 
   // ---- reading / writing the style fields
@@ -34,7 +37,7 @@
     if (v.outro_text) { o.outro_text = v.outro_text; o.outro_seconds = v.outro_seconds; }
     if (v.music) { o.music = v.music; o.music_volume = v.music_volume; o.music_peak = v.music_peak; o.music_riser = v.music_riser; }
     if (v.caption_anim && v.caption_anim !== 'highlight') o.caption_anim = v.caption_anim;
-    for(const key of BRAND_KEYS){const value=$('brand-'+key)?.value;if(value)o[key]=['caption_size','caption_max_words'].includes(key)?Number(value):value;}
+    for(const key of BRAND_KEYS){const value=$('brand-'+key)?.value;if(value)o[key]=key in BRAND_NUMBERS?Number(value):value;}
     o.hook_duration=Number($('hook-duration')?.value||8);o.hook_background=$('hook-background')?.checked!==false;
     return o;
   }
@@ -61,7 +64,7 @@
     setRange('st-music-peak', 'st-mp-o', Math.round((s.music_peak === undefined ? .85 : s.music_peak) * 100));
     $('st-music-riser').value = s.music_riser || 4;
     if ($('caption-anim')) $('caption-anim').value = s.caption_anim || 'highlight';
-    for(const key of BRAND_KEYS){if($('brand-'+key))$('brand-'+key).value=s[key]||'';}
+    for(const key of BRAND_KEYS){if($('brand-'+key))$('brand-'+key).value=s[key]??'';}
     if($('hook-duration'))$('hook-duration').value=s.hook_duration||8;
     if($('hook-background'))$('hook-background').checked=s.hook_background!==false;
   }
@@ -94,15 +97,22 @@
     const panel=document.createElement('details');panel.className='caption-brand';
     const summary=document.createElement('summary');summary.textContent='Custom caption look & saved profiles';panel.append(summary);
     const hint=document.createElement('p');hint.className='muted';hint.textContent='Leave a field blank to use the selected style. Fonts must be installed on this PC; unavailable fonts fall back. Apply or export to see the rendered result.';panel.append(hint);
-    const names={caption_font:'Font family',caption_size:'Font size (1080 × 1920 reference)',caption_color:'Text colour (#RRGGBB)',caption_active:'Active word colour (#RRGGBB)',caption_outline:'Outline colour (#RRGGBB)',caption_max_words:'Maximum words per caption'};
-    for(const key of BRAND_KEYS){const label=document.createElement('label');label.textContent=names[key];const input=document.createElement('input');input.id='brand-'+key;input.placeholder='Style default';if(['caption_size','caption_max_words'].includes(key)){input.type='number';input.min=key==='caption_size'?'24':'1';input.max=key==='caption_size'?'140':'12';input.step='1';}label.append(input);panel.append(label);}
+    const names={caption_font:'Font family',caption_size:'Font size (1080 × 1920 reference)',caption_color:'Text colour (#RRGGBB)',caption_active:'Active word colour (#RRGGBB)',caption_outline:'Outline colour (#RRGGBB)',caption_max_words:'Maximum words per caption',
+      caption_shadow_color:'Shadow colour (#RRGGBB)',caption_shadow_depth:'Shadow depth',caption_box_color:'Background box colour (#RRGGBB)',caption_box_opacity:'Background box opacity (%)',caption_position:'Caption position',caption_margin:'Vertical margin (% of video height)',caption_casing:'Letter case'};
+    for(const key of BRAND_KEYS){
+      const label=document.createElement('label');label.textContent=names[key];
+      const choices=BRAND_CHOICES[key],input=document.createElement(choices?'select':'input');input.id='brand-'+key;
+      if(choices){input.add(new Option('Style default',''));for(const [value,title] of Object.entries(choices))input.add(new Option(title,value));}
+      else{input.placeholder='Style default';if(key in BRAND_NUMBERS){input.type='number';[input.min,input.max]=BRAND_NUMBERS[key];input.step='1';}}
+      label.append(input);panel.append(label);
+    }
     const label=document.createElement('label');label.textContent='Saved caption profile';const profiles=document.createElement('select');profiles.id='brand-profiles';label.append(profiles);panel.append(label);
     const name=document.createElement('input');name.placeholder='New profile name';name.setAttribute('aria-label','Caption profile name');panel.append(name);
     const save=document.createElement('button');save.textContent='Save caption profile';panel.append(save);
     const reset=document.createElement('button');reset.textContent='Use style defaults';reset.onclick=()=>{for(const key of BRAND_KEYS)$('brand-'+key).value='';status('Caption appearance reset. Apply or export to update the video.');};panel.append(reset);
     (lang.closest('label')||lang).parentNode.append(panel);
     let stored={};async function refresh(){const data=await request('/brands');stored=data.profiles;profiles.replaceChildren(new Option('Choose a profile',''));for(const key of Object.keys(stored))profiles.add(new Option(key,key));}
-    profiles.onchange=()=>{const config=stored[profiles.value];if(config){for(const key of BRAND_KEYS)$('brand-'+key).value=config[key]||'';name.value=profiles.value;status('Caption profile loaded. Apply or export to update the video.');}};
+    profiles.onchange=()=>{const config=stored[profiles.value];if(config){for(const key of BRAND_KEYS)$('brand-'+key).value=config[key]??'';name.value=profiles.value;status('Caption profile loaded. Apply or export to update the video.');}};
     save.onclick=async()=>{try{const settings={};for(const key of BRAND_KEYS){const value=$('brand-'+key).value;if(value)settings[key]=value;}await request('/brands',{name:name.value,settings});await refresh();profiles.value=name.value;status('Caption profile saved on this computer.');}catch(error){status(error.message);}};
     refresh().catch(error=>status(error.message));
   }
