@@ -111,6 +111,96 @@ test("only the feedback form can send a report to the hosted API", () => {
   assert.doesNotMatch(script, /type="file"|\/api\/autoclip\/jobs/);
 });
 
+async function submitFeedback(endpoint, response, values = {}) {
+  let onSubmit;
+  let posted;
+  let reset = false;
+  const result = { replaceChildren(message, link) { Object.assign(this, { message, link }); } };
+  const submit = { disabled: false };
+  const fields = {
+    type: "bug", title: "Playback & captions — नमस्ते", description: "Clips show blank captions.",
+    steps: "Open a clip", expected: "Visible captions", actual: "Blank captions",
+    os: "Linux", version: "1.1.9", email: "reporter@example.test", website: "",
+    ...values,
+  };
+  const form = {
+    elements: Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, { value, addEventListener() {} }])),
+    addEventListener(type, handler) { if (type === "submit") onSubmit = handler; },
+    reset() { reset = true; },
+  };
+  const dialog = {
+    setAttribute() {},
+    querySelector(selector) {
+      return { form, '[type="submit"]': submit, ".feedback-result": result, ".feedback-bug": {},
+        "[data-close]": { addEventListener() {} } }[selector];
+    },
+  };
+  const browser = {
+    document: {
+      currentScript: { dataset: { endpoint, ping: "/ping" }, hasAttribute: () => endpoint === "/product-feedback" },
+      createElement: tag => tag === "dialog" ? dialog : { dataset: {} },
+      body: { append() {} },
+      querySelector: () => ({ append() {} }),
+      querySelectorAll: () => [],
+    },
+    URL, AbortSignal, navigator: { platform: "Linux" },
+    FormData: class { [Symbol.iterator]() { return Object.entries(fields)[Symbol.iterator](); } },
+    async fetch(url, options) {
+      if (url === "/ping") return { ok: false };
+      posted = { url, options };
+      return response();
+    },
+  };
+  vm.runInNewContext(fs.readFileSync("web/feedback.js", "utf8"), browser);
+  await onSubmit({ preventDefault() {} });
+  assert.equal(posted.url, endpoint);
+  assert.equal(posted.options.method, "POST");
+  assert.equal(submit.disabled, false);
+  return { result, reset };
+}
+
+test("feedback failures offer a prefilled GitHub issue on Web and Desktop", async () => {
+  const failures = [
+    () => ({ ok: false, status: 404, async json() { throw new SyntaxError("HTML response"); } }),
+    () => ({ ok: false, status: 502, async json() { return { error: "Try again later." }; } }),
+    () => { throw new TypeError("Network unavailable"); },
+  ];
+  for (const endpoint of ["https://api.winplaybox.in/api/autoclip/feedback", "/product-feedback"]) {
+    for (const respond of failures) {
+      const { result, reset } = await submitFeedback(endpoint, respond);
+      assert.equal(reset, false);
+      assert.equal(result.link.textContent, "Open on GitHub instead");
+      assert.equal(result.link.rel, "noopener noreferrer");
+      const url = new URL(result.link.href);
+      assert.equal(url.origin + url.pathname, "https://github.com/Winplaybox/AutoClip-AI/issues/new");
+      assert.equal(url.searchParams.get("labels"), "feedback");
+      assert.equal(url.searchParams.get("title"), "Playback & captions — नमस्ते");
+      const body = url.searchParams.get("body");
+      for (const value of ["bug", "Clips show blank captions.", "Open a clip", "Visible captions",
+        "Blank captions", "Linux", "1.1.9", "reporter@example.test"]) assert.ok(body.includes(value), value);
+      assert.doesNotMatch(body, /website/);
+    }
+  }
+});
+
+test("feedback draft trims the encoded URL without splitting Unicode", async () => {
+  const description = "🎬".repeat(2000);
+  const { result } = await submitFeedback("/product-feedback", () => { throw new TypeError("Offline"); }, { description });
+  const url = new URL(result.link.href);
+  assert.ok(url.href.length <= 7000);
+  const body = url.searchParams.get("body");
+  assert.match(body, /🎬+\n\n\[Draft truncated\]$/u);
+  assert.doesNotMatch(body, /\uFFFD/);
+});
+
+test("a successful feedback submission links to the created issue, not a draft", async () => {
+  const url = "https://github.com/Winplaybox/AutoClip-AI/issues/123";
+  const { result, reset } = await submitFeedback("/product-feedback", () => ({ ok: true, json: async () => ({ url }) }));
+  assert.equal(result.link.href, url);
+  assert.equal(result.link.textContent, "View your issue on GitHub");
+  assert.equal(reset, true);
+});
+
 test("a valid Desktop ping switches the primary action to the local app", async () => {
   const { nodes, downloads } = await landing(true, { platform: "Linux x86_64" });
   assert.equal(nodes["#openDesktop"].hidden, false);
