@@ -5,7 +5,11 @@ import math
 import re
 import threading
 
-KEYS=('caption_font','caption_size','caption_color','caption_active','caption_outline','caption_max_words')
+COLORS=('caption_color','caption_active','caption_outline','caption_shadow_color','caption_box_color')
+NUMBERS={'caption_size':(24,140),'caption_max_words':(1,12),'caption_shadow_depth':(0,20),
+         'caption_box_opacity':(0,100),'caption_margin':(0,40)}
+CHOICES={'caption_position':('top','middle','bottom'),'caption_casing':('as-is','upper','lower','title')}
+KEYS=('caption_font',*COLORS,*NUMBERS,*CHOICES)
 FONTS=('Arial','Arial Black','Impact','Verdana','Georgia','Nirmala UI','DejaVu Sans','Liberation Sans')
 
 def appearance(body):
@@ -15,20 +19,23 @@ def appearance(body):
         if value in (None,''):continue
         if key=='caption_font':
             if not isinstance(value,str) or not re.fullmatch(r'[\w -]{1,80}',value):raise ValueError('Use a font family name with letters, numbers, spaces or hyphens.')
-        elif key in ('caption_color','caption_active','caption_outline'):
+        elif key in COLORS:
             if not isinstance(value,str) or not re.fullmatch(r'#[0-9a-fA-F]{6}',value):raise ValueError('Choose a six-digit caption colour.')
             value=value.upper()
+        elif key in CHOICES:
+            if value not in CHOICES[key]:raise ValueError(f'Choose a valid {key.replace("_"," ")}.')
         else:
+            lo,hi=NUMBERS[key]
+            if isinstance(value,bool):raise ValueError(f'{key.replace("_"," ").capitalize()} must be an integer from {lo} to {hi}.')
             value=float(value)
-            lo,hi=(24,140) if key=='caption_size' else (1,12)
-            if not math.isfinite(value) or not lo<=value<=hi or value!=int(value):raise ValueError('Caption size must be 24–140; group size 1–12.')
+            if not math.isfinite(value) or not lo<=value<=hi or value!=int(value):raise ValueError(f'{key.replace("_"," ").capitalize()} must be an integer from {lo} to {hi}.')
             value=int(value)
         result[key]=value
     return result
 
-def ass_color(value):
+def ass_color(value,alpha=0):
     value=value.lstrip('#')
-    return '&H00'+value[4:6]+value[2:4]+value[:2]+'&'
+    return f'&H{alpha:02X}'+value[4:6]+value[2:4]+value[:2]+'&'
 
 def attach(app,data):
     from fastapi import HTTPException

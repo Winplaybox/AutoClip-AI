@@ -55,6 +55,12 @@ class SavedClipEdits(unittest.TestCase):
         self.assertIn('superseded_by',json.loads((self.data/'a.json').read_text()))
         self.assertNotIn('superseded_by',json.loads((self.data/'c.json').read_text()))
 
+    def test_reedit_forwards_caption_appearance(self):
+        appearance = {'caption_position':'middle','caption_margin':0,'caption_casing':'upper','caption_box_opacity':0}
+        result = self.endpoints['/clips/reedit']({'file':'a','changes':appearance})
+        self.wait(result['job'])
+        self.assertEqual({k:self.submitted[0][k] for k in appearance},appearance)
+
     def test_invalid_batch_fails_before_any_export(self):
         with self.assertRaises(HTTPException) as caught:
             self.endpoints['/clips/reedit']({'file':'a','files':['a','b'],'changes':{'layout':'missing'}})
