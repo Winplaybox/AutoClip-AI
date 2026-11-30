@@ -3,6 +3,25 @@ const fs = require("node:fs");
 const test = require("node:test");
 const vm = require("node:vm");
 
+test("OAuth relay forwards only the code and state to a fixed loopback callback", () => {
+  const script = fs.readFileSync("web/oauth/relay.js", "utf8");
+  for (const provider of ["meta", "google"]) {
+    const run = search => {
+      let result;
+      vm.runInNewContext(script, {
+        URL, URLSearchParams, location: { search, replace: url => { result = new URL(url); } },
+        document: { currentScript: { dataset: { provider } } },
+      });
+      return result;
+    };
+    assert.equal(run("?code=no-state"), undefined);
+    const result = run("?code=a%26b%3D1&state=long%20state&redirect=https://wrong.example");
+    assert.equal(result.origin, "http://127.0.0.1:8770");
+    assert.equal(result.pathname, "/admin/oauth/" + provider + "/callback");
+    assert.deepEqual([...result.searchParams], [["state", "long state"], ["code", "a&b=1"]]);
+  }
+});
+
 test("the retirement worker unregisters itself and removes only this site's old shell caches", async () => {
   const handlers = {};
   const old = ["autoclip-shell:/AutoClip-AI/:old", "autoclip-shell:/another/:old", "other-app"];

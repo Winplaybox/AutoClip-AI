@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Owner admin · AutoClip Desktop</title>
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/ovd.css?v=5">
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+  <script type="module" src="/admin/assets/admin.js"></script>
+</head>
+<body class="owner-admin">
+  <div class="admin-top">
+    <a class="brand" href="/">Auto<b>Clip</b></a>
+    <span>Desktop / Owner admin</span>
+    <button id="theme" type="button" aria-label="Toggle color theme">Theme</button>
+    <button id="sign-out" type="button" hidden>Sign out</button>
+  </div>
+  <main>
+    <header>
+      <div class="eyebrow">WinPlayBox · Private workspace</div>
+      <h1>Owner admin</h1>
+      <p>Turn a source into clips, review their platform copy, and schedule posts from this PC.</p>
+    </header>
+    <p id="notice" class="admin-notice" role="status" hidden></p>
+    <section id="login" class="panel">
+      <h2>Owner sign-in</h2>
+      <p>Sign in with the authorized Google account for <strong>winplaybox-ce209</strong>.</p>
+      <form id="firebase-config">
+        <div class="admin-grid">
+          <label>Firebase Web API key<input id="firebase-key" type="password" required autocomplete="off"></label>
+          <label>Firebase Web app ID<input id="firebase-app" required placeholder="1:…:web:…" autocomplete="off"></label>
+        </div>
+        <p class="hint">Use a Web app from Firebase Project Settings. This browser remembers the config, not your publishing credentials.</p>
+        <button class="primary" type="submit">Sign in with Google</button>
+      </form>
+    </section>
+    <div id="workspace" hidden>
+      <div class="admin-grid">
+        <section class="panel">
+          <div class="eyebrow">01 / Connections</div>
+          <h2>Publishing accounts</h2>
+          <p>Connect the YouTube channel, Facebook Page, and linked Instagram professional account that you manage.</p>
+          <div id="accounts" class="admin-stack"></div>
+          <div class="admin-stack" id="choices" hidden></div>
+          <details>
+            <summary>OAuth credentials</summary>
+            <form id="credentials" class="admin-stack">
+              <div class="admin-grid">
+                <label>Google OAuth client ID<input name="google_id" maxlength="512" autocomplete="off"></label>
+                <label>Google OAuth client secret<input name="google_secret" maxlength="512" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved"></label>
+                <label>Meta app ID<input name="meta_id" maxlength="512" autocomplete="off"></label>
+                <label>Meta app secret<input name="meta_secret" maxlength="512" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved"></label>
+                <label>Facebook Login for Business configuration ID<input name="meta_config" maxlength="512" autocomplete="off"></label>
+                <label class="admin-check"><input name="google_relay" type="checkbox"> Use HTTPS relay for Google</label>
+              </div>
+              <button type="submit">Save credentials on this PC</button>
+            </form>
+          </details>
+        </section>
+        <section class="panel">
+          <div class="eyebrow">02 / Schedule</div>
+          <h2>Posting schedule</h2>
+          <p>Choose time slots and which platforms can send queued posts. Pausing does not cancel posts already scheduled on a platform.</p>
+          <form id="schedule" class="admin-stack">
+            <div class="admin-grid">
+              <label>Posts per day, per platform<input id="daily" type="number" min="1" max="24" required></label>
+              <label>Timezone (IANA)<input id="timezone" required placeholder="Asia/Kolkata"></label>
+            </div>
+            <label>Time slots (24-hour, comma-separated)<input id="slots" required placeholder="12:00, 18:00"></label>
+            <fieldset class="admin-toggles">
+              <legend>Active platforms</legend>
+              <label class="admin-check"><input type="checkbox" value="youtube"> YouTube</label>
+              <label class="admin-check"><input type="checkbox" value="facebook"> Facebook</label>
+              <label class="admin-check"><input type="checkbox" value="instagram"> Instagram</label>
+            </fieldset>
+            <button type="submit">Save schedule</button>
+          </form>
+        </section>
+      </div>
+      <section class="panel">
+        <div class="eyebrow">03 / Clip &amp; review</div>
+        <h2>Build an auto-clip batch</h2>
+        <p>Paste a supported video link or choose a local source. Review the generated copy before queueing any uploads.</p>
+        <form id="batch" class="admin-grid">
+          <label>Video URL<input id="source-url" type="url" placeholder="YouTube, Twitch or Kick"></label>
+          <label>Local video file<input id="source-file" type="file" accept="video/*"></label>
+          <label>Number of clips<input id="clip-count" type="number" min="1" max="12" value="4" required></label>
+          <button class="primary" type="submit">Generate clips</button>
+        </form>
+        <p id="batch-status" role="status"></p>
+        <form id="review" class="admin-stack" hidden>
+          <div id="clips" class="admin-stack"></div>
+          <button class="primary" type="submit">Queue selected posts</button>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="eyebrow">04 / Delivery</div>
+        <h2>Publishing queue</h2>
+        <p>Keep AutoClip open around Instagram slots. YouTube and Facebook post on their own after accepting the schedule.</p>
+        <div id="queue" class="admin-stack" aria-live="polite"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
