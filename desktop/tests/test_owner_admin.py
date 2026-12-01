@@ -423,9 +423,12 @@ def test_startup_migrates_all_secrets_and_vacuums_once(tmp_path, monkeypatch, me
     assert statements.count('VACUUM') == 1
 
 
-@pytest.mark.parametrize('keychain_failure', [NoKeyringError, OSError])
+@pytest.mark.parametrize(('keychain_failure', 'diagnostic'), [
+    (NoKeyringError, 'no keyring backend available'),
+    (OSError, 'keyring backend failed (errno=5)'),
+])
 def test_startup_keeps_plaintext_and_defers_owner_admin_until_keychain_recovers(
-    tmp_path, monkeypatch, memory_keyring, firebase, caplog, keychain_failure,
+    tmp_path, monkeypatch, memory_keyring, firebase, caplog, keychain_failure, diagnostic,
 ):
     store = Store(tmp_path)
     with store.db() as db:
@@ -439,7 +442,10 @@ def test_startup_keeps_plaintext_and_defers_owner_admin_until_keychain_recovers(
 
     def fail_second(service, name, value):
         if keychain_down and name == 'account:youtube:refresh':
-            raise keychain_failure('no backend')
+            message = f'backend rejected secret: {value}'
+            if keychain_failure is OSError:
+                raise OSError(5, message)
+            raise keychain_failure(message)
         set_password(service, name, value)
 
     starts = []
@@ -455,13 +461,19 @@ def test_startup_keeps_plaintext_and_defers_owner_admin_until_keychain_recovers(
 
     owner_admin.attach(app, tmp_path, tmp_path, None, None, {})
     headers = {'Authorization': f'Bearer {firebase()}'}
+    warning = ('Owner admin keychain set_password failed for account:youtube:refresh: '
+               f'{keychain_failure.__name__}: {diagnostic}')
     with TestClient(app, base_url='http://127.0.0.1:8770', client=('127.0.0.1', 50000)) as client:
         assert 'Owner admin migration deferred: OS keychain is unavailable' in caplog.text
+        assert caplog.messages.count(warning) == 1
         assert client.get('/').json() == {'ok': True}
         assert client.get('/admin/api/queue').status_code == 401
         blocked = client.get('/admin/api/queue', headers=headers)
         assert blocked.status_code == 503
         assert 'OS keychain is unavailable' in blocked.json()['detail']
+        assert caplog.messages.count(warning) == 2
+        assert 'legacy-first' not in caplog.text
+        assert 'legacy-second' not in caplog.text
         assert not starts
         assert memory_keyring == {(store.service, 'credentials:google_secret'): 'legacy-first'}
         assert store.path.read_bytes() == original_db

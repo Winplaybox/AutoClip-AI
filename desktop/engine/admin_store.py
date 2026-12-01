@@ -1,12 +1,14 @@
 from contextlib import contextmanager
 import json
+import logging
 import os
 import sqlite3
 
 import keyring
-from keyring.errors import KeyringError, PasswordDeleteError
+from keyring.errors import InitError, KeyringError, KeyringLocked, NoKeyringError, PasswordDeleteError
 
 
+log = logging.getLogger(__name__)
 KEYCHAIN_WRITE_ERRORS = (KeyringError, OSError)
 if os.name == 'nt':
     from keyring.backends import Windows
@@ -28,6 +30,20 @@ SECRET_FIELDS = {
 
 class SecretStoreError(RuntimeError):
     pass
+
+
+def _keychain_error_detail(error):
+    if isinstance(error, NoKeyringError):
+        return 'no keyring backend available'
+    if isinstance(error, KeyringLocked):
+        return 'keyring is locked'
+    if isinstance(error, InitError):
+        return 'keyring could not be initialized'
+    for code in ('winerror', 'errno'):
+        number = getattr(error, code, None)
+        if type(number) is int:
+            return f'keyring backend failed ({code}={number})'
+    return 'keyring backend failed'
 
 
 class Store:
@@ -102,7 +118,9 @@ class Store:
             return
         try:
             keyring.set_password(self.service, name, value)
-        except KEYCHAIN_WRITE_ERRORS:
+        except KEYCHAIN_WRITE_ERRORS as error:
+            log.warning('Owner admin keychain set_password failed for %s: %s: %s',
+                        name, type(error).__name__, _keychain_error_detail(error))
             raise SecretStoreError('OS keychain is unavailable. Unlock or configure your system keyring.') from None
 
     def _delete_secret(self, name):
