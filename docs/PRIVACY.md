@@ -11,6 +11,6 @@
 - First run downloads FFmpeg from the yt-dlp FFmpeg-Builds GitHub release, and speech models from Hugging Face when
   you first transcribe.
 
-**AutoClip web (winplaybox.github.io/AutoClip-AI)** uploads the video you choose to our server to process it, keeps
+**AutoClip web (autoclip.winplaybox.in)** uploads the video you choose to our server to process it, keeps
 the result for a limited time, and then deletes it. Your AI key is sent with the job, kept in memory only, and
 dropped when the job ends.

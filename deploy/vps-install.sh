@@ -13,7 +13,7 @@ REF=${REF:-main}   # anydownloader branch to take the module from (default main)
 BKROOT=/root/backups
 SECRET_FILE=/etc/ovd-autoclip.secret
 DROPIN=/etc/systemd/system/$SVC.service.d/autoclip.conf
-RAW=${RAW:-https://raw.githubusercontent.com/Winplaybox/AutoClip-AI/main/deploy}
+RAW=${RAW:-https://raw.githubusercontent.com/winplaybox-YT/AutoClip-AI/main/deploy}
 say() { printf '\n== %s\n' "$*"; }
 
 health_wait() {
@@ -60,7 +60,7 @@ say "2/7 fetch AutoClip module (anydownloader $REF)"
 if [ -d "$SRC/.git" ]; then
   git -C "$SRC" fetch -q --depth 1 origin "$REF" && git -C "$SRC" reset -q --hard FETCH_HEAD
 else
-  rm -rf "$SRC"; git clone -q --depth 1 https://github.com/Winplaybox/anydownloader.git "$SRC"
+  rm -rf "$SRC"; git clone -q --depth 1 https://github.com/winplaybox-YT/anydownloader.git "$SRC"
 fi
 echo "source commit: $(git -C "$SRC" log -1 --format='%h %s' | cut -c1-70)"
 [ -f "$SRC/backend/routes_autoclip.py" ] && [ -d "$SRC/backend/autoclip" ] || { echo "module missing in source"; exit 1; }

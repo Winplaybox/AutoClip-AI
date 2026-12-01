@@ -12,7 +12,7 @@ def test_feedback_assets_and_local_submission(monkeypatch):
 
     def forward(body):
         calls.append(body)
-        return JSONResponse({"url": "https://github.com/Winplaybox/AutoClip-AI/issues/42"}, status_code=201)
+        return JSONResponse({"url": "https://github.com/winplaybox-YT/AutoClip-AI/issues/42"}, status_code=201)
 
     monkeypatch.setattr(product_feedback, "forward_feedback", forward)
     local = "http://127.0.0.1:8770"

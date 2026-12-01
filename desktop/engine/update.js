@@ -11,7 +11,7 @@
   restart.className = "primary";
   restart.textContent = "Restart to update";
   const manual = document.createElement("a");
-  manual.href = "https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest";
+  manual.href = "https://github.com/winplaybox-YT/AutoClip-AI/releases/tag/desktop-latest";
   manual.textContent = "Download the latest version";
   actions.append(restart, manual);
   banner.append(status, actions);
