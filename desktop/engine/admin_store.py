@@ -1,10 +1,21 @@
 from contextlib import contextmanager
 import json
+import logging
 import os
 import sqlite3
 
 import keyring
-from keyring.errors import KeyringError, PasswordDeleteError
+from keyring.errors import InitError, KeyringError, KeyringLocked, NoKeyringError, PasswordDeleteError
+
+
+log = logging.getLogger(__name__)
+KEYCHAIN_WRITE_ERRORS = (KeyringError, OSError)
+if os.name == 'nt':
+    from keyring.backends import Windows
+
+    windows_error = getattr(getattr(Windows, 'pywintypes', None), 'error', None)
+    if windows_error is not None:
+        KEYCHAIN_WRITE_ERRORS += (windows_error,)
 
 
 PLATFORMS = ('youtube', 'facebook', 'instagram')
@@ -21,6 +32,20 @@ class SecretStoreError(RuntimeError):
     pass
 
 
+def _keychain_error_detail(error):
+    if isinstance(error, NoKeyringError):
+        return 'no keyring backend available'
+    if isinstance(error, KeyringLocked):
+        return 'keyring is locked'
+    if isinstance(error, InitError):
+        return 'keyring could not be initialized'
+    for code in ('winerror', 'errno'):
+        number = getattr(error, code, None)
+        if type(number) is int:
+            return f'keyring backend failed ({code}={number})'
+    return 'keyring backend failed'
+
+
 class Store:
     def __init__(self, data, service=KEYRING_SERVICE):
         self.dir = data / 'owner-admin'
@@ -28,7 +53,7 @@ class Store:
         self.service = service
 
     @contextmanager
-    def db(self):
+    def db(self, *, timeout=5):
         self.dir.mkdir(mode=0o700, exist_ok=True)
         descriptor = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
         os.close(descriptor)
@@ -38,9 +63,10 @@ class Store:
                 os.chmod(self.path, 0o600)
             except OSError:
                 pass
-        db = sqlite3.connect(self.path)
+        db = sqlite3.connect(self.path, timeout=timeout)
         db.row_factory = sqlite3.Row
         try:
+            db.execute('PRAGMA secure_delete=ON')
             db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
             db.execute('''CREATE TABLE IF NOT EXISTS queue (
                 id INTEGER PRIMARY KEY, batch TEXT NOT NULL, file TEXT NOT NULL, platform TEXT NOT NULL,
@@ -52,6 +78,38 @@ class Store:
                 yield db
         finally:
             db.close()
+
+    def _legacy_settings(self, db):
+        for key, fields in SECRET_FIELDS.items():
+            row = db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+            if row:
+                value = json.loads(row[0])
+                if isinstance(value, dict) and any(field in value for field in fields):
+                    yield key, value
+
+    def migrate_secrets(self):
+        if not self.path.exists():
+            return
+        with self.db(timeout=0) as db:
+            if db.execute('PRAGMA user_version').fetchone()[0] != 0 and not any(self._legacy_settings(db)):
+                return
+            db.execute('BEGIN IMMEDIATE')
+            needs_initial_vacuum = db.execute('PRAGMA user_version').fetchone()[0] == 0
+            updates = []
+            for key, value in self._legacy_settings(db):
+                fields = SECRET_FIELDS[key]
+                for field in fields:
+                    secret = value.pop(field, None)
+                    if isinstance(secret, str) and secret:
+                        self._set_secret(f'{key}:{field}', secret)
+                updates.append((json.dumps(value), key))
+            if not updates and not needs_initial_vacuum:
+                return
+            db.executemany('UPDATE settings SET value=? WHERE key=?', updates)
+            db.commit()
+            db.execute('VACUUM')
+            if needs_initial_vacuum:
+                db.execute('PRAGMA user_version=1')
 
     def _get_secret(self, name):
         try:
@@ -65,7 +123,9 @@ class Store:
             return
         try:
             keyring.set_password(self.service, name, value)
-        except KeyringError:
+        except KEYCHAIN_WRITE_ERRORS as error:
+            log.warning('Owner admin keychain set_password failed for %s: %s: %s',
+                        name, type(error).__name__, _keychain_error_detail(error))
             raise SecretStoreError('OS keychain is unavailable. Unlock or configure your system keyring.') from None
 
     def _delete_secret(self, name):
@@ -84,17 +144,13 @@ class Store:
             value = json.loads(row[0])
             fields = SECRET_FIELDS.get(key)
             if isinstance(value, dict) and fields:
-                legacy = {field: value.pop(field) for field in fields if field in value}
-                if legacy:
-                    for field, secret in legacy.items():
-                        if isinstance(secret, str) and secret:
-                            self._set_secret(f'{key}:{field}', secret)
-                    db.execute('INSERT OR REPLACE INTO settings VALUES (?, ?)', (key, json.dumps(value)))
-                if include_secrets:
-                    for field in fields:
-                        secret = self._get_secret(f'{key}:{field}')
-                        if secret is not None:
-                            value[field] = secret
+                for field in fields:
+                    value.pop(field, None)
+                    if not include_secrets:
+                        continue
+                    secret = self._get_secret(f'{key}:{field}')
+                    if secret is not None:
+                        value[field] = secret
             return value
 
     def set(self, key, value):
