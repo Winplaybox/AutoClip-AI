@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import json
 import sqlite3
@@ -21,6 +22,7 @@ import admin_oauth
 import admin_publish
 import admin_queue
 import owner_admin
+import standalone
 from admin_store import SecretStoreError, Store
 
 
@@ -418,8 +420,12 @@ def test_startup_migrates_all_secrets_and_vacuums_once(tmp_path, monkeypatch, me
         pytest.fail('Already migrated secrets must not be written again')
 
     monkeypatch.setattr(keyring, 'set_password', unexpected_write)
-    with TestClient(app):
-        pass
+    write_transactions = statements.count('BEGIN IMMEDIATE')
+    with closing(connect(store.path)) as writer:
+        writer.execute('BEGIN IMMEDIATE')
+        with TestClient(app):
+            pass
+    assert statements.count('BEGIN IMMEDIATE') == write_transactions
     assert statements.count('VACUUM') == 1
 
 
@@ -486,6 +492,39 @@ def test_startup_keeps_plaintext_and_defers_owner_admin_until_keychain_recovers(
         assert b'legacy-second' not in raw_db
         assert client.get('/admin/api/queue', headers=headers).status_code == 200
         assert len(starts) == 1
+
+
+@pytest.mark.parametrize('lock_mode', ['IMMEDIATE', 'EXCLUSIVE'])
+def test_startup_defers_locked_migration_and_retries_after_unlock(
+    lock_mode, tmp_path, monkeypatch, memory_keyring, firebase, caplog,
+):
+    store = Store(tmp_path)
+    store.set('owner_email', TEST_OWNER)
+    with store.db() as db:
+        db.execute('INSERT INTO settings VALUES (?, ?)', ('credentials', '{"google_secret":"locked-secret"}'))
+    starts = []
+    monkeypatch.setattr(admin_queue.Scheduler, 'start', lambda scheduler: starts.append(scheduler))
+    app = FastAPI()
+    standalone.attach(app, tmp_path, {}, None)
+    owner_admin.attach(app, tmp_path, tmp_path, None, None, {})
+    headers = {'Authorization': f'Bearer {firebase()}'}
+    with closing(sqlite3.connect(store.path)) as writer:
+        writer.execute(f'BEGIN {lock_mode}')
+        with TestClient(app, base_url='http://127.0.0.1:8770', client=('127.0.0.1', 50000)) as client:
+            assert client.get('/healthz').status_code == 200
+            blocked = client.get('/admin/api/queue', headers=headers)
+            assert blocked.status_code == 503
+            assert blocked.json()['detail'] == 'Owner admin database is busy. Try again shortly.'
+            assert 'Owner admin SQLite migration deferred: OperationalError (SQLITE_BUSY): database is locked' in caplog.text
+            assert not starts
+            assert not memory_keyring
+            assert b'locked-secret' in store.path.read_bytes()
+
+            writer.rollback()
+            assert client.get('/admin/api/queue', headers=headers).json() == []
+            assert memory_keyring[(store.service, 'credentials:google_secret')] == 'locked-secret'
+            assert b'locked-secret' not in store.path.read_bytes()
+            assert len(starts) == 1
 
 
 def test_disconnect_revokes_meta_and_handles_shared_grant_and_provider_errors(tmp_path, monkeypatch, memory_keyring):

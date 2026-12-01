@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 import logging
 import re
+import sqlite3
 from threading import Lock
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -15,6 +16,7 @@ from reedit import read_record
 
 
 log = logging.getLogger(__name__)
+DATABASE_BUSY = 'Owner admin database is busy. Try again shortly.'
 ASSETS = ('admin.js', 'admin.css')
 CREDENTIALS = ('google_id', 'google_secret', 'meta_id', 'meta_secret', 'meta_config', 'google_relay')
 STATE = re.compile(r'[a-zA-Z0-9_-]{43}')
@@ -41,15 +43,23 @@ def attach(app, data, root, upload, make, jobs):
             raise HTTPException(403, 'Open Admin on this PC at 127.0.0.1.')
 
     def owner(request: Request):
-        if not verifier.configured:
-            raise HTTPException(503, 'Owner admin is not configured. Set AUTOCLIP_OWNER_EMAIL or save your email in owner-admin/owner.txt.')
-        scheme, _, token = request.headers.get('authorization', '').partition(' ')
         try:
-            if scheme.lower() != 'bearer':
-                raise ValueError()
-            return verifier.verify(token)
-        except ValueError:
-            raise HTTPException(401, 'Sign in with the owner Google account.') from None
+            if not verifier.configured:
+                raise HTTPException(503, 'Owner admin is not configured. Set AUTOCLIP_OWNER_EMAIL or save your email in owner-admin/owner.txt.')
+            scheme, _, token = request.headers.get('authorization', '').partition(' ')
+            try:
+                if scheme.lower() != 'bearer':
+                    raise ValueError()
+                return verifier.verify(token)
+            except ValueError:
+                raise HTTPException(401, 'Sign in with the owner Google account.') from None
+        except sqlite3.OperationalError as error:
+            if not sqlite_busy(error):
+                raise
+            raise HTTPException(503, DATABASE_BUSY) from None
+
+    def sqlite_busy(error):
+        return (getattr(error, 'sqlite_errorcode', 0) & 0xff) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 
     def clean_error(error):
         return HTTPException(400, str(error))
@@ -57,35 +67,42 @@ def attach(app, data, root, upload, make, jobs):
     def keychain_error(error):
         return HTTPException(503, str(error))
 
-    def require_migrated_keychain(_uid=Depends(owner)):
-        nonlocal migration_pending
-        with migration_lock:
-            if migration_pending:
-                try:
-                    store.migrate_secrets()
-                except SecretStoreError as error:
-                    raise keychain_error(error) from None
-                migration_pending = False
-                scheduler.start()
-
-    @asynccontextmanager
-    async def lifespan(_):
+    def try_migrate():
         nonlocal migration_pending
         try:
             store.migrate_secrets()
         except SecretStoreError as error:
             migration_pending = True
             log.warning('Owner admin migration deferred: %s', error)
-        else:
-            migration_pending = False
-            scheduler.start()
+            return str(error)
+        except sqlite3.OperationalError as error:
+            if not sqlite_busy(error):
+                raise
+            migration_pending = True
+            log.warning('Owner admin SQLite migration deferred: %s (%s): %s',
+                        type(error).__name__, error.sqlite_errorname, error)
+            return DATABASE_BUSY
+        migration_pending = False
+        scheduler.start()
+        return None
+
+    def require_migrated_secrets(_uid=Depends(owner)):
+        with migration_lock:
+            if migration_pending:
+                detail = try_migrate()
+                if detail is not None:
+                    raise HTTPException(503, detail)
+
+    @asynccontextmanager
+    async def lifespan(_):
+        try_migrate()
         try:
             yield
         finally:
             scheduler.stop()
 
     page = APIRouter(prefix='/admin', dependencies=[Depends(local)], lifespan=lifespan, include_in_schema=False)
-    api = APIRouter(prefix='/admin/api', dependencies=[Depends(local), Depends(require_migrated_keychain)],
+    api = APIRouter(prefix='/admin/api', dependencies=[Depends(local), Depends(require_migrated_secrets)],
                     include_in_schema=False)
 
     @page.get('')

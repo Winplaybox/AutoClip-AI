@@ -53,7 +53,7 @@ class Store:
         self.service = service
 
     @contextmanager
-    def db(self):
+    def db(self, *, timeout=5):
         self.dir.mkdir(mode=0o700, exist_ok=True)
         descriptor = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
         os.close(descriptor)
@@ -63,7 +63,7 @@ class Store:
                 os.chmod(self.path, 0o600)
             except OSError:
                 pass
-        db = sqlite3.connect(self.path)
+        db = sqlite3.connect(self.path, timeout=timeout)
         db.row_factory = sqlite3.Row
         try:
             db.execute('PRAGMA secure_delete=ON')
@@ -79,20 +79,25 @@ class Store:
         finally:
             db.close()
 
+    def _legacy_settings(self, db):
+        for key, fields in SECRET_FIELDS.items():
+            row = db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+            if row:
+                value = json.loads(row[0])
+                if isinstance(value, dict) and any(field in value for field in fields):
+                    yield key, value
+
     def migrate_secrets(self):
         if not self.path.exists():
             return
-        with self.db() as db:
+        with self.db(timeout=0) as db:
+            if db.execute('PRAGMA user_version').fetchone()[0] != 0 and not any(self._legacy_settings(db)):
+                return
             db.execute('BEGIN IMMEDIATE')
             needs_initial_vacuum = db.execute('PRAGMA user_version').fetchone()[0] == 0
             updates = []
-            for key, fields in SECRET_FIELDS.items():
-                row = db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
-                if not row:
-                    continue
-                value = json.loads(row[0])
-                if not isinstance(value, dict) or not any(field in value for field in fields):
-                    continue
+            for key, value in self._legacy_settings(db):
+                fields = SECRET_FIELDS[key]
                 for field in fields:
                     secret = value.pop(field, None)
                     if isinstance(secret, str) and secret:
