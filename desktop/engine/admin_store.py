@@ -7,6 +7,15 @@ import keyring
 from keyring.errors import KeyringError, PasswordDeleteError
 
 
+KEYCHAIN_WRITE_ERRORS = (KeyringError, OSError)
+if os.name == 'nt':
+    from keyring.backends import Windows
+
+    windows_error = getattr(getattr(Windows, 'pywintypes', None), 'error', None)
+    if windows_error is not None:
+        KEYCHAIN_WRITE_ERRORS += (windows_error,)
+
+
 PLATFORMS = ('youtube', 'facebook', 'instagram')
 KEYRING_SERVICE = 'autoclip-owner-admin'
 SECRET_FIELDS = {
@@ -93,7 +102,7 @@ class Store:
             return
         try:
             keyring.set_password(self.service, name, value)
-        except Exception:
+        except KEYCHAIN_WRITE_ERRORS:
             raise SecretStoreError('OS keychain is unavailable. Unlock or configure your system keyring.') from None
 
     def _delete_secret(self, name):

@@ -354,6 +354,13 @@ def test_store_keeps_secrets_in_keyring_and_migrates_legacy_plaintext(tmp_path, 
         store.set('credentials', {'google_id': 'gid', 'google_secret': 'must-not-write'})
     assert b'must-not-write' not in store.path.read_bytes()
 
+    def fail_unexpectedly(*_args):
+        raise TypeError('unexpected keyring bug')
+
+    monkeypatch.setattr(keyring, 'set_password', fail_unexpectedly)
+    with pytest.raises(TypeError, match='unexpected keyring bug'):
+        store.set('credentials', {'google_id': 'gid', 'google_secret': 'must-not-write'})
+
 
 @pytest.mark.parametrize('legacy_rows', [True, False])
 def test_startup_migrates_all_secrets_and_vacuums_once(tmp_path, monkeypatch, memory_keyring, legacy_rows):
