@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 
 from version import VERSION
 
-MANIFEST_URL = "https://github.com/Winplaybox/AutoClip-AI/releases/download/desktop-latest/latest.json"
+MANIFEST_URL = "https://github.com/winplaybox-YT/AutoClip-AI/releases/download/desktop-latest/latest.json"
 ASSETS = {target: "AutoClipDesktop-" + target + suffix for target, suffix in (
     ("win64", ".zip"), ("mac-arm64", ".zip"), ("mac-x64", ".zip"), ("linux-x64", ".tar.gz"),
 )}

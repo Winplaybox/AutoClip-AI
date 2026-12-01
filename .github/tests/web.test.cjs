@@ -191,7 +191,7 @@ test("feedback failures offer a prefilled GitHub issue on Web and Desktop", asyn
       assert.equal(result.link.textContent, "Open on GitHub instead");
       assert.equal(result.link.rel, "noopener noreferrer");
       const url = new URL(result.link.href);
-      assert.equal(url.origin + url.pathname, "https://github.com/Winplaybox/AutoClip-AI/issues/new");
+      assert.equal(url.origin + url.pathname, "https://github.com/winplaybox-YT/AutoClip-AI/issues/new");
       assert.equal(url.searchParams.get("labels"), "feedback");
       assert.equal(url.searchParams.get("title"), "Playback & captions — नमस्ते");
       const body = url.searchParams.get("body");
@@ -213,7 +213,7 @@ test("feedback draft trims the encoded URL without splitting Unicode", async () 
 });
 
 test("a successful feedback submission links to the created issue, not a draft", async () => {
-  const url = "https://github.com/Winplaybox/AutoClip-AI/issues/123";
+  const url = "https://github.com/winplaybox-YT/AutoClip-AI/issues/123";
   const { result, reset } = await submitFeedback("/product-feedback", () => ({ ok: true, json: async () => ({ url }) }));
   assert.equal(result.link.href, url);
   assert.equal(result.link.textContent, "View your issue on GitHub");

@@ -3,13 +3,13 @@
 Turn long videos into captioned vertical clips on your own computer. AutoClip Desktop downloads links, transcribes
 speech, and renders clips and subtitles locally. The hosted site does not accept uploads or submit processing jobs.
 
-**Desktop download and setup:** https://winplaybox.github.io/AutoClip-AI/
+**Desktop download and setup:** https://autoclip.winplaybox.in/
 
 Use **Report feedback** on the setup page or in Desktop to create a public GitHub issue. Sending feedback is optional and transmits only the form fields, not your videos. Do not include sensitive information; an optional contact email will appear in the issue.
 
 ## Run on your computer
 
-1. Download [AutoClip Desktop](https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest) for Windows,
+1. Download [AutoClip Desktop](https://github.com/winplaybox-YT/AutoClip-AI/releases/tag/desktop-latest) for Windows,
    macOS (Apple silicon or Intel), or Linux. Extract the whole archive.
 2. Launch the app from the extracted folder. It opens `http://127.0.0.1:8770` in your browser on that computer.
    Keep the launcher running while you work. See the [desktop setup guide](desktop/README.md#download-and-run).

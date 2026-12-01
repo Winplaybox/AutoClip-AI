@@ -32,7 +32,7 @@
       <p class="feedback-result" role="status"></p>
       <div class="feedback-actions">
         <button type="submit">Create GitHub issue</button>
-        <a href="https://github.com/Winplaybox/AutoClip-AI/issues" target="_blank" rel="noopener noreferrer">View GitHub issues</a>
+        <a href="https://github.com/winplaybox-YT/AutoClip-AI/issues" target="_blank" rel="noopener noreferrer">View GitHub issues</a>
       </div>
     </form>`;
   document.body.append(dialog);
@@ -43,7 +43,7 @@
   const bug = dialog.querySelector(".feedback-bug");
   const bugFields = ["steps", "expected", "actual"];
   function githubDraft(data) {
-    const url = new URL("https://github.com/Winplaybox/AutoClip-AI/issues/new");
+    const url = new URL("https://github.com/winplaybox-YT/AutoClip-AI/issues/new");
     url.searchParams.set("labels", "feedback");
     url.searchParams.set("title", data.title);
     const sections = [
@@ -114,7 +114,7 @@
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), signal: AbortSignal.timeout(20000) });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Feedback is temporarily unavailable.");
-      if (!/^https:\/\/github\.com\/Winplaybox\/AutoClip-AI\/issues\/[1-9]\d*$/.test(payload?.url)) throw new Error("Could not confirm an issue URL.");
+      if (!/^https:\/\/github\.com\/(?:winplaybox-YT|Winplaybox)\/AutoClip-AI\/issues\/[1-9]\d*$/.test(payload?.url)) throw new Error("Could not confirm an issue URL.");
       const issue = document.createElement("a");
       issue.href = payload.url;
       issue.target = "_blank";

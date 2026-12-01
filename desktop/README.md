@@ -23,7 +23,7 @@ The GitHub Pages relay must be deployed before Meta connect works. The static pa
 
 ## Download and run
 
-Choose an archive from the [desktop-latest release](https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest), then extract the whole folder:
+Choose an archive from the [desktop-latest release](https://github.com/winplaybox-YT/AutoClip-AI/releases/tag/desktop-latest), then extract the whole folder:
 
 | Platform | Archive | How to start |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Live clips use the main **Burn in subtitles** toggle. Turn it off before startin
 ## Update AutoClip
 
 If your existing copy has no update banner or **Restart to update** button, close it and download and extract
-the [latest release](https://github.com/Winplaybox/AutoClip-AI/releases/tag/desktop-latest) once. Open the new
+the [latest release](https://github.com/winplaybox-YT/AutoClip-AI/releases/tag/desktop-latest) once. Open the new
 launcher instead of the old one. Both use the same per-user data directory outside the extracted app folder.
 
 After that, the launcher checks for releases at startup and every four hours. Finish active jobs or stop Live,
