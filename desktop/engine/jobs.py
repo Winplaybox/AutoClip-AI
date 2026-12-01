@@ -1,25 +1,30 @@
 """Persistent local processing queue with pause, scheduled starts and explicit interrupted-job retry."""
+from contextlib import asynccontextmanager, closing, contextmanager
 import json
 import sqlite3
 import threading
 import time
 import uuid
 from pathlib import Path
-from fastapi import HTTPException
+from fastapi import APIRouter, HTTPException
 
 class JobQueue:
     def __init__(self,path,handlers,state,autostart=True):
         self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
         self.handlers=handlers;self.state=state;self.wake=threading.Event();self.stopped=threading.Event()
+        self.worker=None
         with self.connect() as db:
             db.execute('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,kind TEXT,payload TEXT,status TEXT,created REAL,updated REAL,not_before REAL,child TEXT,result TEXT,attempts INTEGER)')
             db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT)')
             db.execute("UPDATE jobs SET status='interrupted',updated=? WHERE status='running'",(time.time(),))
         if autostart:
-            self.worker=threading.Thread(target=self.run,daemon=True);self.worker.start()
+            self.start()
 
+    @contextmanager
     def connect(self):
-        db=sqlite3.connect(self.path,timeout=10);db.row_factory=sqlite3.Row;return db
+        with closing(sqlite3.connect(self.path,timeout=10)) as db, db:
+            db.row_factory=sqlite3.Row
+            yield db
 
     def rows(self):
         with self.connect() as db:rows=db.execute('SELECT * FROM jobs ORDER BY created DESC').fetchall()
@@ -95,20 +100,35 @@ class JobQueue:
         while not self.stopped.is_set():
             if not self.run_once():self.wake.wait(.5);self.wake.clear()
 
+    def start(self):
+        if self.worker is not None and self.worker.is_alive():return
+        self.stopped.clear()
+        self.worker=threading.Thread(target=self.run,daemon=True);self.worker.start()
+
     def close(self):
         self.stopped.set();self.wake.set()
-        if hasattr(self,'worker'):self.worker.join(timeout=2)
+        if self.worker is not None:self.worker.join()
 
 def attach(app,data,state,handlers):
-    queue=JobQueue(Path(data)/'jobs.sqlite3',handlers,state)
+    queue=JobQueue(Path(data)/'jobs.sqlite3',handlers,state,autostart=False)
     app.processing_queue=queue
 
-    @app.get('/queue')
+    @asynccontextmanager
+    async def lifespan(_):
+        queue.start()
+        try:
+            yield
+        finally:
+            queue.close()
+
+    router=APIRouter(lifespan=lifespan)
+
+    @router.get('/queue')
     def listing():
         return {'paused':queue.paused(),'jobs':queue.rows(),
                 'policy':'Queued processing jobs run sequentially; existing render acceleration is unchanged. Interrupted jobs wait for explicit retry.'}
 
-    @app.post('/queue')
+    @router.post('/queue')
     def add(body:dict):
         payload=body.get('payload')
         if not isinstance(payload,dict):raise HTTPException(400,'Provide job settings.')
@@ -120,8 +140,10 @@ def attach(app,data,state,handlers):
         except (ValueError,TypeError,OverflowError):raise HTTPException(400,'Choose a valid start time within one year.')
         return queue.enqueue(kind,payload,when)
 
-    @app.post('/queue/pause')
+    @router.post('/queue/pause')
     def pause(body:dict):queue.pause(bool(body.get('paused')));return {'paused':queue.paused()}
 
-    @app.post('/queue/{job}/{action}')
+    @router.post('/queue/{job}/{action}')
     def action(job:str,action:str):return queue.change(job,action)
+
+    app.include_router(router)

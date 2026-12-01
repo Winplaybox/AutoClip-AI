@@ -1,9 +1,11 @@
 from pathlib import Path
+import sqlite3
 import tempfile
 import time
 import unittest
-from fastapi import HTTPException
-from jobs import JobQueue
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+from jobs import JobQueue, attach
 
 class DurableQueue(unittest.TestCase):
     def setUp(self):
@@ -13,6 +15,21 @@ class DurableQueue(unittest.TestCase):
             self.calls.append(payload);child='child'+str(len(self.calls));self.state[child]={'status':'done','value':payload['value']};return {'job':child}
         self.handlers={'export':handler}
         self.queue=JobQueue(self.path,self.handlers,self.state,autostart=False)
+
+    def test_connections_close_after_commit_and_rollback(self):
+        with self.queue.connect() as db:
+            db.execute("INSERT INTO settings VALUES ('paused','1')")
+        with self.assertRaisesRegex(sqlite3.ProgrammingError,'closed database'):
+            db.execute('SELECT 1')
+        self.assertTrue(self.queue.paused())
+
+        with self.assertRaisesRegex(ValueError,'abort transaction'):
+            with self.queue.connect() as db:
+                db.execute("UPDATE settings SET value='0' WHERE key='paused'")
+                raise ValueError('abort transaction')
+        with self.assertRaisesRegex(sqlite3.ProgrammingError,'closed database'):
+            db.execute('SELECT 1')
+        self.assertTrue(self.queue.paused())
 
     def test_pause_and_resume_preserve_payload_and_order(self):
         one=self.queue.enqueue('export',{'value':1});self.queue.enqueue('export',{'value':2})
@@ -41,5 +58,18 @@ class DurableQueue(unittest.TestCase):
         self.assertEqual(self.queue.get(item['id'])['status'],'error')
         self.assertIn('Controlled render failure',self.queue.get(item['id'])['result']['error'])
         with self.assertRaises(HTTPException):self.queue.change(item['id'],'unknown')
+
+
+def test_queue_worker_runs_only_during_app_lifespan(tmp_path):
+    app=FastAPI()
+    attach(app,tmp_path,{},{})
+    queue=app.processing_queue
+    assert queue.worker is None
+    with TestClient(app) as client:
+        worker=queue.worker
+        assert worker.is_alive()
+        assert client.get('/queue').json()['jobs']==[]
+    assert not worker.is_alive()
+
 
 if __name__=='__main__':unittest.main()

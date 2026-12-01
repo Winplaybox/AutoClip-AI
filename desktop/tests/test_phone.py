@@ -1,4 +1,5 @@
 """Phone remote: the gate must keep strangers out, let the right phone in, and never expose PC-only routes."""
+from contextlib import closing
 import os
 import sys
 import tempfile
@@ -15,21 +16,19 @@ class PhoneGate(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
         os.environ['NEONCLIPPING_DATA_DIR'] = cls.tmp.name
         os.environ['NEONCLIPPING_LAN'] = '1'
+        cls.addClassCleanup(os.environ.pop, 'NEONCLIPPING_DATA_DIR', None)
+        cls.addClassCleanup(os.environ.pop, 'NEONCLIPPING_LAN', None)
         import importlib
         import app as A
         importlib.reload(A)
         cls.A = A
         from fastapi.testclient import TestClient
         cls.phone = TestClient(A.app, base_url='http://127.0.0.1', client=('192.168.1.50', 40000))      # a phone on the Wi-Fi
-        cls.pc = TestClient(A.app, base_url='http://127.0.0.1', client=('127.0.0.1', 40001))            # the PC itself
-
-    @classmethod
-    def tearDownClass(cls):
-        os.environ.pop('NEONCLIPPING_LAN', None)
-        os.environ.pop('NEONCLIPPING_DATA_DIR', None)
-        cls.tmp.cleanup()
+        cls.pc = cls.enterClassContext(TestClient(A.app, base_url='http://127.0.0.1', client=('127.0.0.1', 40001)))
+        cls.addClassCleanup(cls.phone.close)
 
     def pin(self):
         return self.pc.get('/phone/status').json()['pin']
@@ -99,15 +98,18 @@ class PhoneOff(unittest.TestCase):
         os.environ.pop('NEONCLIPPING_LAN', None)
         with tempfile.TemporaryDirectory() as d:
             os.environ['NEONCLIPPING_DATA_DIR'] = d
-            import importlib
-            import app as A
-            importlib.reload(A)
-            from fastapi.testclient import TestClient
-            phone = TestClient(A.app, base_url='http://127.0.0.1', client=('192.168.1.50', 40000))
-            for p in ('/m', '/library', '/live-active'):
-                self.assertEqual(phone.get(p).status_code, 403, p)
-            self.assertFalse(TestClient(A.app, base_url='http://127.0.0.1', client=('127.0.0.1', 1)).get('/phone/status').json()['enabled'])
-            os.environ.pop('NEONCLIPPING_DATA_DIR', None)
+            try:
+                import importlib
+                import app as A
+                importlib.reload(A)
+                from fastapi.testclient import TestClient
+                with TestClient(A.app, base_url='http://127.0.0.1', client=('192.168.1.50', 40000)) as phone:
+                    for p in ('/m', '/library', '/live-active'):
+                        self.assertEqual(phone.get(p).status_code, 403, p)
+                    with closing(TestClient(A.app, base_url='http://127.0.0.1', client=('127.0.0.1', 1))) as pc:
+                        self.assertFalse(pc.get('/phone/status').json()['enabled'])
+            finally:
+                os.environ.pop('NEONCLIPPING_DATA_DIR', None)
 
 
 class Helpers(unittest.TestCase):
