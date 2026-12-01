@@ -5,6 +5,7 @@ import tempfile
 from threading import Event
 import time
 import unittest
+from unittest.mock import Mock
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
@@ -34,6 +35,10 @@ class DurableQueue(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.ProgrammingError,'closed database'):
             db.execute('SELECT 1')
         self.assertTrue(self.queue.paused())
+
+    def test_connections_wait_up_to_1500_ms_on_sqlite_contention(self):
+        with self.queue.connect() as db:
+            self.assertEqual(db.execute('PRAGMA busy_timeout').fetchone()[0],1500)
 
     def test_pause_and_resume_preserve_payload_and_order(self):
         one=self.queue.enqueue('export',{'value':1});self.queue.enqueue('export',{'value':2})
@@ -74,6 +79,19 @@ def test_queue_worker_runs_only_during_app_lifespan(tmp_path):
         assert worker.is_alive()
         assert client.get('/queue').json()['jobs']==[]
     assert not worker.is_alive()
+
+
+def test_queue_shutdown_bounds_join_and_warns_if_worker_is_still_running(tmp_path,caplog):
+    queue=JobQueue(tmp_path/'jobs.sqlite3',{},{},autostart=False)
+    queue.worker=Mock()
+    queue.worker.is_alive.return_value=True
+
+    queue.close()
+
+    assert queue.stopped.is_set()
+    assert queue.wake.is_set()
+    queue.worker.join.assert_called_once_with(timeout=2)
+    assert 'Processing queue worker still running after 2 seconds of shutdown' in caplog.messages
 
 
 def wait_for(check):

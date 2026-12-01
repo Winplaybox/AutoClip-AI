@@ -10,6 +10,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 log=logging.getLogger(__name__)
+SQLITE_BUSY_TIMEOUT=1.5
+WORKER_JOIN_TIMEOUT=2
 
 def database_busy(error):
     return (getattr(error,'sqlite_errorcode',0)&0xff) in (sqlite3.SQLITE_BUSY,sqlite3.SQLITE_LOCKED)
@@ -32,7 +34,7 @@ class JobQueue:
 
     @contextmanager
     def _connect(self):
-        with closing(sqlite3.connect(self.path,timeout=.1)) as db, db:
+        with closing(sqlite3.connect(self.path,timeout=SQLITE_BUSY_TIMEOUT)) as db, db:
             db.row_factory=sqlite3.Row
             yield db
 
@@ -152,7 +154,10 @@ class JobQueue:
 
     def close(self):
         self.stopped.set();self.wake.set()
-        if self.worker is not None:self.worker.join()
+        if self.worker is not None:
+            self.worker.join(timeout=WORKER_JOIN_TIMEOUT)
+            if self.worker.is_alive():
+                log.warning('Processing queue worker still running after %s seconds of shutdown',WORKER_JOIN_TIMEOUT)
 
 def attach(app,data,state,handlers):
     queue=JobQueue(Path(data)/'jobs.sqlite3',handlers,state,autostart=False)
